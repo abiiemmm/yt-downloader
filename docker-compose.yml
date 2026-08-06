@@ -1,0 +1,30 @@
+services:
+  youtube-downloader:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: youtube-downloader
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - NEXT_TELEMETRY_DISABLED=1
+      # Only set this to "true" if a trusted reverse proxy (nginx, Caddy,
+      # Cloudflare Tunnel, ...) sits in front and overwrites X-Forwarded-For
+      # itself. Without one, that header is client-controlled and trusting
+      # it lets per-IP rate limiting be bypassed by spoofing a new value
+      # on every request.
+      # - TRUST_PROXY_HEADERS=true
+    restart: unless-stopped
+    # Optional: limit resources
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    # Optional: healthcheck
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s

@@ -1,0 +1,41 @@
+# Dependencies
+node_modules
+
+# Next.js build output
+.next
+
+# Testing
+coverage
+
+# Misc
+.DS_Store
+*.pem
+
+# Debug
+npm-debug.log*
+
+# Local env files
+.env*.local
+
+# Vercel
+.vercel
+
+# Git
+.git
+.gitignore
+
+# Documentation
+README.md
+CHANGELOG.md
+AGENTS.md
+CLAUDE.md
+
+# IDE
+.vscode
+.idea
+
+# Downloaded videos
+*.mp4
+*.webm
+*.mkv
+*.m4v
