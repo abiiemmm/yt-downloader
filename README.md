@@ -50,6 +50,13 @@ Pengaturan memungkinkan pola nama berkas seperti `{title} - {resolution}.{ext}`.
 
 ## Pengembangan
 
+[GitHub Actions](https://github.com/abiiemmm/yt-downloader/actions/workflows/ci.yml) menjalankan dua pemeriksaan otomatis untuk setiap push serta saat pull request dibuka, diperbarui dengan commit baru, atau dibuka kembali.
+
+- **Aplikasi** menjalankan instalasi sesuai lockfile, lint, tes, audit npm, dan build produksi di Node.js 22. Temuan audit tingkat tinggi atau kritis menggagalkan pemeriksaan.
+- **Docker Compose** membangun image Node.js 24, memeriksa yt-dlp, FFmpeg, dan FFprobe, lalu menunggu container sehat dan menguji halaman utama. CI tidak mengunduh video dari YouTube.
+
+Jika ada commit baru pada branch atau PR yang sama, CI membatalkan proses lama untuk jenis pemicu tersebut.
+
 | Perintah | Pemeriksaan |
 | --- | --- |
 | `npm test` | Validasi tautan, data API, pembatasan permintaan, nama berkas, dan pembersihan pekerjaan |
