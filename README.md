@@ -5,7 +5,11 @@
 
 Unduh video YouTube sebagai **MP4 dengan suara** atau simpan audionya sebagai **MP3**. Aplikasi berjalan di komputer Anda, dengan antarmuka berbahasa Indonesia, tema terang dan gelap, serta antrean untuk playlist publik.
 
-[Mulai cepat](#mulai-cepat) · [Cara mengunduh](#cara-mengunduh) · [Instalasi lokal](#instalasi-lokal) · [Pemecahan masalah](#pemecahan-masalah) · [CI](#pengujian-dan-ci) · [API](#api)
+[Mulai cepat](#mulai-cepat) · [Cara mengunduh](#cara-mengunduh) · [Resolusi video](#memilih-resolusi-video) · [Instalasi lokal](#instalasi-lokal) · [Pemecahan masalah](#pemecahan-masalah) · [CI](#pengujian-dan-ci) · [API](#api)
+
+<p align="center">
+  <img src="docs/screenshots/beranda.png" width="720" alt="Beranda YouTube Downloader di desktop dengan kolom tautan, tombol Tempel dan Cek tautan, serta pertanyaan umum">
+</p>
 
 ## Mulai cepat
 
@@ -36,11 +40,35 @@ Buka **[http://127.0.0.1:3000](http://127.0.0.1:3000)** setelah layanan siap. Ji
 3. Pilih **Video MP4** dan resolusi yang tersedia, atau **Audio MP3** dengan kualitas terbaik, 320, 192, atau 128 kbps. Ukuran yang ditampilkan adalah perkiraan.
 4. Klik **Unduh MP4** atau **Unduh MP3**. Biarkan tab terbuka hingga selesai, lalu cek daftar unduhan di browser.
 
+<p align="center">
+  <img src="docs/screenshots/video-4k.png" width="46%" alt="Pilihan Video MP4 di ponsel dalam tema gelap, dengan resolusi 2160p (4K), perkiraan 698,4 MB, dan 60 fps">
+  <img src="docs/screenshots/audio-mp3.png" width="46%" alt="Pilihan Audio MP3 di ponsel dalam tema terang dengan kualitas 192 kbps">
+</p>
+
+*Gambar pratinjau dalam kedua panel berasal dari [Big Buck Bunny](https://www.youtube.com/watch?v=aqz-KE-bpKQ), © 2008 Blender Foundation / [www.bigbuckbunny.org](https://peach.blender.org/about/), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).*
+
+### Memilih resolusi video
+
+Daftar **Resolusi video dengan suara** menampilkan pilihan yang tersedia untuk video tersebut. Bandingkan perkiraan ukuran berkas di samping setiap pilihan. Dimensi piksel dan jumlah bingkai per detik (fps) muncul di bawah daftar jika datanya tersedia.
+
+| Pilihan | Contoh dimensi video horizontal (16:9) |
+| --- | --- |
+| 4320p (8K) | 7680 × 4320 |
+| 2160p (4K) | 3840 × 2160 |
+| 1440p (QHD) | 2560 × 1440 |
+| 1080p (Full HD) | 1920 × 1080 |
+| 720p (HD) | 1280 × 720 |
+| 480p (SD) | 854 × 480 |
+
+Untuk Shorts vertikal, aplikasi memakai sisi terpendek sebagai acuan. Misalnya, video 1080 × 1920 dan 1920 × 1080 sama-sama berlabel **1080p (Full HD)**. Label yang sama juga muncul di riwayat unduhan.
+
 ### Mengunduh playlist
 
 Gunakan tautan `youtube.com/playlist?list=...` untuk melihat hingga 50 entri pertama. Tautan `youtube.com/watch?v=...&list=...` hanya membuka video yang sedang ditonton.
 
-Centang video yang diinginkan, pilih kualitas, lalu tambahkan ke antrean. Aplikasi mengunduh video satu per satu. Jika kuota sementara habis, antrean akan dilanjutkan otomatis setelah masa tunggu berakhir. Izinkan beberapa unduhan di browser jika diminta.
+Centang video, lalu pilih **Terbaik**, target resolusi dari 360p hingga **2160p (4K)**, atau **Audio MP3**. Jika target tidak tersedia, aplikasi memilih resolusi terdekat di bawah target. Jika semua pilihan lebih tinggi, aplikasi memilih resolusi terendah yang tersedia.
+
+Tambahkan pilihan ke antrean dan izinkan beberapa unduhan di browser jika diminta. Aplikasi mengunduh video satu per satu. Jika kuota sementara habis, antrean berlanjut otomatis setelah masa tunggu berakhir.
 
 ### Mengatur nama dan lokasi berkas
 
@@ -134,7 +162,7 @@ npm audit --audit-level=high
 npm run build
 ```
 
-[Tes regresi](tests/guards.test.mjs) mencakup validasi tautan dan permintaan API, pembatasan permintaan, penamaan berkas, serta pembersihan folder sementara.
+[Tes regresi](tests/guards.test.mjs) mencakup validasi tautan dan permintaan API, pembatasan permintaan, penamaan berkas, serta pembersihan folder sementara. [Tes resolusi](tests/resolution.test.mjs) memeriksa label kualitas, video vertikal, dan tampilan riwayat audio.
 
 ## API
 
