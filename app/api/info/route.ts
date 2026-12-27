@@ -1,5 +1,6 @@
 import { getClientIp, rateLimit } from "@/app/lib/rate-limit";
 import { failure, readInput } from "@/app/lib/request";
+import { resolutionPixels } from "@/app/lib/resolution";
 import { formatIdPattern, parseYouTubeUrl, videoIdPattern } from "@/app/lib/validate-url";
 import { downloadError, readMetadata } from "@/app/lib/ytdlp";
 import type { VideoFormat } from "@/app/lib/types";
@@ -49,8 +50,9 @@ function mapFormats(formats: Format[]) {
       totalFilesize: !hasSound(f) && size(f) && track && size(track) ? size(f) + size(track) : null,
     });
   }
-  const height = (f: VideoFormat) => Number(f.resolution.split("x")[1]);
-  const result = [...videos.values()].sort((a, b) => height(b) - height(a));
+  const result = [...videos.values()].sort(
+    (a, b) => resolutionPixels(b.resolution) - resolutionPixels(a.resolution),
+  );
   if (track || result.length) {
     result.push({
       formatId: "bestaudio/best",

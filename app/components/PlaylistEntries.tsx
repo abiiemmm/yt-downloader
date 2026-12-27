@@ -6,13 +6,14 @@ import { Clock, ListPlus, ListVideo } from "lucide-react";
 import type { AudioBitrate, BatchQuality, PlaylistEntry } from "@/app/lib/types";
 
 import { formatDuration } from "@/app/lib/duration";
+import { qualityLabel } from "@/app/lib/resolution";
 
 const QUALITY_OPTIONS: { value: BatchQuality; label: string }[] = [
   { value: "best", label: "Terbaik" },
-  { value: "1080", label: "1080p" },
-  { value: "720", label: "720p" },
-  { value: "480", label: "480p" },
-  { value: "360", label: "360p" },
+  ...(["2160", "1440", "1080", "720", "480", "360"] as const).map((value) => ({
+    value,
+    label: qualityLabel(Number(value)),
+  })),
   { value: "audio", label: "Audio MP3" },
 ];
 
