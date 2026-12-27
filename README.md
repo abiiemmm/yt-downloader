@@ -1,76 +1,154 @@
 # YouTube Downloader
 
-Aplikasi pribadi untuk menyimpan video YouTube sebagai MP4 dengan suara atau audio MP3. Mendukung tautan video biasa, Shorts, youtu.be, YouTube Music, dan playlist publik. Gunakan hanya untuk konten milik Anda atau yang diizinkan pemiliknya.
+[![Status CI untuk main](https://github.com/abiiemmm/yt-downloader/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/abiiemmm/yt-downloader/actions/workflows/ci.yml?query=branch%3Amain)
+[![Lisensi MIT](https://img.shields.io/badge/lisensi-MIT-blue)](LICENSE)
 
-## Jalankan dengan Docker Compose
+Unduh video YouTube sebagai **MP4 dengan suara** atau simpan audionya sebagai **MP3**. Aplikasi berjalan di komputer Anda, dengan antarmuka berbahasa Indonesia, tema terang dan gelap, serta antrean untuk playlist publik.
 
-Jalankan dari folder proyek dengan Docker dan Compose yang sudah terpasang.
+[Mulai cepat](#mulai-cepat) · [Cara mengunduh](#cara-mengunduh) · [Instalasi lokal](#instalasi-lokal) · [Pemecahan masalah](#pemecahan-masalah) · [CI](#pengujian-dan-ci) · [API](#api)
+
+## Mulai cepat
+
+Gunakan **Docker Compose** jika Anda ingin menjalankan aplikasi tanpa memasang Node.js, Python, dan FFmpeg satu per satu. Siapkan Git dan Docker dengan Compose, lalu jalankan perintah berikut di terminal.
 
 ```sh
-docker compose up --build
+git clone https://github.com/abiiemmm/yt-downloader.git
+cd yt-downloader
+docker compose up --build --wait
 ```
 
-Buka [http://127.0.0.1:3000](http://127.0.0.1:3000). Untuk berhenti, jalankan `docker compose down`.
+Buka **[http://127.0.0.1:3000](http://127.0.0.1:3000)** setelah layanan siap. Jika proyek sudah ada di komputer Anda, jalankan perintah terakhir saja dari folder proyek.
 
-Image memakai Node.js 24, Python 3, yt-dlp, dan FFmpeg. Container berjalan sebagai pengguna non-root. Compose hanya meneruskan port ke komputer lokal.
+| Kebutuhan | Perintah dari folder proyek |
+| --- | --- |
+| Melihat status layanan | `docker compose ps` |
+| Membaca 100 baris log terakhir | `docker compose logs --tail 100` |
+| Menghentikan dan menghapus container | `docker compose down` |
+| Membangun ulang setelah memperbarui kode | `docker compose up --build --wait` |
 
-## Jalankan langsung dengan Node.js
+> [!IMPORTANT]
+> Aplikasi ini ditujukan untuk penggunaan pribadi dan tidak memiliki autentikasi. Pertahankan akses lokal di `127.0.0.1`. Unduh hanya konten milik Anda atau yang diizinkan pemiliknya.
 
-Siapkan Node.js 22.14 atau lebih baru, serta FFmpeg dan FFprobe di PATH. Di macOS dan Linux, sediakan Python 3 untuk menjalankan yt-dlp. Di Windows, FFmpeg dan FFprobe juga bisa diletakkan di folder `.tools` bersama `yt-dlp.exe`.
+## Cara mengunduh
+
+1. Salin tautan video, Shorts, YouTube Music, atau `youtu.be`. Klik **Tempel** atau tempel langsung ke kolom tautan.
+2. Klik **Cek tautan** atau tekan **Enter**. Periksa judul dan durasi video.
+3. Pilih **Video MP4** dan resolusi yang tersedia, atau **Audio MP3** dengan kualitas terbaik, 320, 192, atau 128 kbps. Ukuran yang ditampilkan adalah perkiraan.
+4. Klik **Unduh MP4** atau **Unduh MP3**. Biarkan tab terbuka hingga selesai, lalu cek daftar unduhan di browser.
+
+### Mengunduh playlist
+
+Gunakan tautan `youtube.com/playlist?list=...` untuk melihat hingga 50 entri pertama. Tautan `youtube.com/watch?v=...&list=...` hanya membuka video yang sedang ditonton.
+
+Centang video yang diinginkan, pilih kualitas, lalu tambahkan ke antrean. Aplikasi mengunduh video satu per satu. Jika kuota sementara habis, antrean akan dilanjutkan otomatis setelah masa tunggu berakhir. Izinkan beberapa unduhan di browser jika diminta.
+
+### Mengatur nama dan lokasi berkas
+
+Buka **Pengaturan** untuk mengubah pola nama berkas. Misalnya, pola `{title} - {resolution}.{ext}` menghasilkan `Liburan - 1920x1080.mp4`. Ekstensi ditambahkan otomatis jika pola belum menyertakannya.
+
+Pada browser yang mendukung pemilih lokasi, aktifkan **Pilih lokasi untuk unduhan satuan** untuk menulis langsung ke berkas. Antrean selalu memakai mekanisme unduhan browser. Unduhan lewat browser dapat memerlukan memori tambahan untuk berkas besar.
+
+## Instalasi lokal
+
+Untuk mengembangkan aplikasi tanpa Docker, siapkan **Node.js 22.14 atau lebih baru**, npm, FFmpeg, dan FFprobe. Di Linux dan macOS, siapkan juga Python 3 untuk menjalankan yt-dlp.
+
+| Sistem | Perintah instalasi FFmpeg dan FFprobe |
+| --- | --- |
+| Windows | `winget install Gyan.FFmpeg.Essentials` |
+| macOS | `brew install ffmpeg` |
+| Debian atau Ubuntu | `sudo apt install ffmpeg` |
+
+Buka terminal baru setelah instalasi. Pastikan `ffmpeg -version` dan `ffprobe -version` bisa dijalankan. Di Windows, kedua berkas `.exe` juga bisa diletakkan di folder `.tools` bersama `yt-dlp.exe`.
+
+Dari folder proyek, jalankan server pengembangan.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Buka [http://127.0.0.1:3000](http://127.0.0.1:3000). Untuk menguji versi produksi, hentikan server pengembangan lalu jalankan `npm run build` dan `npm start`.
+Buka [http://127.0.0.1:3000](http://127.0.0.1:3000). Untuk menjalankan versi produksi, hentikan server pengembangan dengan **Ctrl+C**, lalu jalankan `npm run build` dan `npm start`.
 
-- Instalasi npm menjalankan `scripts/setup.mjs`. Skrip ini memeriksa SHA-256 sebelum menyimpan [yt-dlp 2026.12.12](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12) di `.tools`. Jalankan `npm run setup` untuk memeriksanya kembali.
-- Jika memakai yt-dlp sendiri, tentukan `YOUTUBE_DL_PATH` sebagai path absolut di `.env.local`. Untuk melewati pengunduhan saat instalasi, atur `YOUTUBE_DL_SKIP_DOWNLOAD=1` di lingkungan terminal sebelum `npm ci`.
-- FFmpeg dan FFprobe diperlukan untuk menggabungkan video dengan suara dan mengonversi MP3. Di Windows keduanya dapat dipasang dengan `winget install Gyan.FFmpeg.Essentials`. Di macOS gunakan `brew install ffmpeg`. Di Debian atau Ubuntu gunakan `sudo apt install ffmpeg`.
-- Node.js menjalankan [komponen JavaScript yt-dlp](https://github.com/yt-dlp/yt-dlp/wiki/EJS) yang sudah ada di rilis resmi.
+### Versi dan konfigurasi
 
-## Cara menggunakan
+| Komponen | Versi yang digunakan proyek |
+| --- | --- |
+| Next.js dan React | 16.5.3 dan 19.3.1 |
+| TypeScript dan Tailwind CSS | 5.9.3 dan 4.3.3 |
+| Node.js | 22 untuk CI aplikasi, 24 untuk Docker |
+| yt-dlp | [2026.12.12](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12) |
 
-1. Tempel tautan lalu tekan **Cek tautan** atau Enter.
-2. Pilih **Video MP4** lalu resolusi, atau **Audio MP3** lalu kualitas audio. Ukuran yang ditampilkan adalah perkiraan. Pilihan resolusi bergantung pada video sumber.
-3. Tekan **Unduh** dan biarkan tab terbuka. Periksa daftar unduhan browser setelah selesai.
-4. Untuk beberapa video, gunakan tautan `youtube.com/playlist?list=...`. Centang video, pilih kualitas, lalu tambahkan ke antrean. Tautan `watch?v=...&list=...` membuka satu video. Izinkan beberapa unduhan di browser bila diminta.
+Versi paket mengikuti [package-lock.json](package-lock.json). Saat `npm ci`, [skrip instalasi](scripts/setup.mjs) memeriksa SHA-256 yt-dlp sebelum menyimpannya di `.tools`. Jalankan `npm run setup` untuk memeriksa ulang atau memasang kembali versi tersebut. yt-dlp memakai Node.js untuk menjalankan [komponen JavaScript](https://github.com/yt-dlp/yt-dlp/wiki/EJS) yang disertakan dalam rilis resmi.
 
-Pengaturan memungkinkan pola nama berkas seperti `{title} - {resolution}.{ext}`. Browser yang mendukung pemilih lokasi dapat menulis unduhan satuan langsung ke berkas. Antrean dan browser lain memakai unduhan bawaan browser, sehingga berkas besar dapat membutuhkan memori tambahan.
+Konfigurasi bawaan cukup untuk penggunaan lokal. Untuk mengubahnya, gunakan [.env.example](.env.example) sebagai acuan.
+
+| Variabel | Kapan digunakan |
+| --- | --- |
+| `YOUTUBE_DL_PATH` | Isi dengan lokasi absolut yt-dlp tepercaya di `.env.local` jika ingin memakai instalasi sendiri. |
+| `YOUTUBE_DL_SKIP_DOWNLOAD` | Atur ke `1` di terminal **sebelum** `npm ci` untuk melewati pengunduhan otomatis. Pastikan yt-dlp tersedia saat aplikasi dijalankan. |
+| `TRUST_PROXY_HEADERS` | Aktifkan dengan `true` hanya jika proxy tepercaya menimpa `X-Forwarded-For` dan `X-Real-IP`. Jika tidak, semua pengguna berbagi kuota. |
+
+Untuk Docker, atur variabel yang diperlukan di bagian `environment` pada [docker-compose.yml](docker-compose.yml). Jika memakai yt-dlp sendiri, lokasi berkas harus tersedia di dalam container.
 
 ## Batas dan privasi
 
-- Aplikasi ini dirancang untuk satu proses server dan pemakaian lokal. **Tidak ada autentikasi.** Jangan membuka akses internet langsung. Jika perlu akses jarak jauh, gunakan VPN atau reverse proxy yang mewajibkan autentikasi, mempertahankan Host, dan mendukung Server-Sent Events.
-- Riwayat 20 unduhan terakhir, tema, dan pengaturan ada di penyimpanan lokal browser. Hapus riwayat dari panel riwayat. Browser memuat gambar pratinjau dari `i.ytimg.com`. Server menghubungi YouTube untuk membaca informasi dan mengunduh media.
-- Aplikasi membangun URL HTTPS dari ID yang valid, memanggil yt-dlp tanpa shell, dan membatasi masukan JSON pada 8 KiB. Tautan privat, siaran yang sedang berlangsung, dan video yang memerlukan login tidak didukung.
-- Maksimal 50 entri pertama per playlist, tiga pemeriksaan metadata dan dua unduhan aktif secara bersamaan. Batas waktu pemeriksaan satu menit dan pemrosesan unduhan 12 menit. Batas keluaran 1 GiB per berkas. Sediakan ruang tambahan untuk penggabungan video.
-- Secara bawaan, seluruh permintaan berbagi kuota 20 pemeriksaan per menit dan lima permintaan unduhan per lima menit. Antrean melanjutkan proses otomatis setelah respons 429. Hanya aktifkan `TRUST_PROXY_HEADERS=true` bila proxy tepercaya selalu menimpa header IP pengunjung.
-- Status pekerjaan dan pembatasan permintaan ada di memori serta direset saat server dimulai ulang. Jangan bagikan ID pekerjaan. Berkas sementara di folder `yt-download-*` dibersihkan setelah transfer, saat gagal, atau 15 menit setelah selesai bila belum diambil. Server yang berhenti mendadak dapat meninggalkan berkas sementara.
-
-## Pengembangan
-
-[GitHub Actions](https://github.com/abiiemmm/yt-downloader/actions/workflows/ci.yml) menjalankan dua pemeriksaan otomatis untuk setiap push serta saat pull request dibuka, diperbarui dengan commit baru, atau dibuka kembali.
-
-- **Aplikasi** menjalankan instalasi sesuai lockfile, lint, tes, audit npm, dan build produksi di Node.js 22. Temuan audit tingkat tinggi atau kritis menggagalkan pemeriksaan.
-- **Docker Compose** membangun image Node.js 24, memeriksa yt-dlp, FFmpeg, dan FFprobe, lalu menunggu container sehat dan menguji halaman utama. CI tidak mengunduh video dari YouTube.
-
-Jika ada commit baru pada branch atau PR yang sama, CI membatalkan proses lama untuk jenis pemicu tersebut.
-
-| Perintah | Pemeriksaan |
+| Batas bawaan | Nilai |
 | --- | --- |
-| `npm test` | Validasi tautan, data API, pembatasan permintaan, nama berkas, dan pembersihan pekerjaan |
-| `npm run lint` | ESLint |
-| `npm run build` | Kompilasi produksi dan pemeriksaan TypeScript |
-| `npm audit` | Laporan keamanan dependensi npm dari registri online |
+| Ukuran berkas akhir | 1 GiB per berkas |
+| Pemeriksaan tautan | 20 per menit, maksimal 3 bersamaan |
+| Permintaan unduhan | 5 per 5 menit, maksimal 2 aktif bersamaan |
+| Waktu pemrosesan | 1 menit untuk metadata, 12 menit untuk unduhan |
+| Berkas siap yang belum diambil | 15 menit sejak selesai |
+| Riwayat di browser | 20 unduhan terakhir |
 
-| Endpoint | Kegunaan |
+Server menghubungi YouTube dan browser memuat gambar pratinjau dari `i.ytimg.com`. Tema, pengaturan, dan riwayat tersimpan di browser. Gunakan **Hapus semua** di panel riwayat untuk menghapus daftarnya. Berkas yang sudah tersimpan di perangkat tetap ada.
+
+Server memisahkan setiap unduhan di folder sementara `yt-download-*` dan membersihkannya setelah transfer, kegagalan, atau kedaluwarsa. Sediakan ruang tambahan saat video dan audio digabungkan. Jika server berhenti mendadak, berkas sementara bisa tertinggal.
+
+Jalankan aplikasi dengan satu proses server. Status unduhan dan kuota tersimpan di memori dan hilang saat server dimulai ulang. Jika perlu akses jarak jauh, gunakan VPN atau proxy dengan autentikasi yang mempertahankan header `Host` dan mendukung Server-Sent Events (SSE). Container berjalan sebagai pengguna non-root.
+
+## Pemecahan masalah
+
+| Gejala | Langkah yang bisa dicoba |
 | --- | --- |
-| `POST /api/info` | JSON `{ url }` untuk mendapatkan video dan format atau entri playlist |
-| `POST /api/download` | JSON `{ url, formatId, hasAudio, audioOnly, audioBitrate }` dari pilihan format. Mengembalikan `{ jobId }` dengan HTTP 202 |
-| `GET /api/download/progress/[jobId]` | Server-Sent Events dengan kejadian `progress`, `done`, atau `failed` |
-| `GET /api/download/file/[jobId]` | Mengambil berkas sekali setelah kejadian `done` |
+| Port 3000 sudah digunakan | Hentikan server lain. Untuk pengembangan, jalankan `npm run dev -- --port 3001` dan buka `http://127.0.0.1:3001`. |
+| Tombol **Tempel** gagal | Tempel manual dengan Ctrl+V atau Cmd+V. |
+| Video tidak tersedia | Periksa apakah video publik dan dapat diputar tanpa login. Tunggu hingga siaran langsung selesai. |
+| MP3 atau video beresolusi tinggi gagal diproses | Periksa FFmpeg, FFprobe, ruang disk, dan ukuran berkas. Coba resolusi lebih rendah. |
+| Antrean dijeda atau muncul HTTP 429 | Biarkan tab terbuka. Antrean mencoba lagi secara otomatis sesuai waktu tunggu server. |
+| Unduhan selesai tetapi berkas belum ditemukan | Periksa daftar unduhan, folder tujuan, dan izin unduhan otomatis situs di browser. |
+
+## Pengujian dan CI
+
+[Workflow CI](.github/workflows/ci.yml) berjalan pada setiap push dan ketika pull request dibuka, dibuka kembali, atau menerima commit baru. Dua pemeriksaan berjalan paralel di Ubuntu. Jika ada commit baru, CI membatalkan pemeriksaan sebelumnya untuk pemicu dan branch atau PR yang sama.
+
+- **Aplikasi** memasang dependensi sesuai lockfile, menjalankan ESLint dan tes, mengaudit dependensi, lalu membuat build produksi beserta pemeriksaan TypeScript. Temuan audit tingkat tinggi atau kritis menggagalkan pemeriksaan.
+- **Docker Compose** memvalidasi konfigurasi, membangun image, memeriksa yt-dlp, FFmpeg, dan FFprobe, lalu menunggu layanan sehat dan menguji halaman utama. CI tidak mengunduh video dari YouTube.
+
+Buka [GitHub Actions](https://github.com/abiiemmm/yt-downloader/actions/workflows/ci.yml) untuk melihat log. Untuk mengulang pemeriksaan aplikasi di komputer lokal, jalankan perintah berikut dari folder proyek setelah `npm ci`.
+
+```sh
+npm run lint
+npm test
+npm audit --audit-level=high
+npm run build
+```
+
+[Tes regresi](tests/guards.test.mjs) mencakup validasi tautan dan permintaan API, pembatasan permintaan, penamaan berkas, serta pembersihan folder sementara.
+
+## API
+
+Kirim permintaan POST dengan `Content-Type: application/json` dan badan maksimal 8 KiB. Gunakan nilai format yang dikembalikan oleh `/api/info`. Jangan bagikan `jobId` karena siapa pun yang memiliki akses ke server dan ID tersebut bisa mengambil berkas.
+
+| Urutan | Endpoint | Masukan atau hasil |
+| --- | --- | --- |
+| 1 | `POST /api/info` | Kirim `{ "url": "..." }` untuk melihat format video atau entri playlist. |
+| 2 | `POST /api/download` | Kirim URL **satu video** beserta `formatId`, `hasAudio`, `audioOnly`, dan `audioBitrate`. Respons HTTP 202 berisi `jobId`. |
+| 3 | `GET /api/download/progress/{jobId}` | Ikuti kejadian SSE `progress`, `done`, atau `failed`. |
+| 4 | `GET /api/download/file/{jobId}` | Setelah `done`, ambil berkas satu kali sebelum kedaluwarsa. |
+
+Untuk MP3, gunakan `"audioOnly": true` dan salah satu nilai `audioBitrate` berupa string `"best"`, `"320"`, `"192"`, atau `"128"`. Jika menerima HTTP 429, tunggu sesuai header `Retry-After` sebelum mencoba lagi.
 
 ## Lisensi
 
-MIT. Lihat [LICENSE](LICENSE).
+[MIT](LICENSE).
