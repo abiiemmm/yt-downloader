@@ -40,7 +40,7 @@ export type DownloadProgress = {
 
 export type AudioBitrate = "best" | "320" | "192" | "128";
 
-export type BatchQuality = "best" | "1080" | "720" | "480" | "360" | "audio";
+export type BatchQuality = "best" | "2160" | "1440" | "1080" | "720" | "480" | "360" | "audio";
 
 export type QueueItemStatus =
   "queued" | "fetching" | "downloading" | "merging" | "saving" | "done" | "error";

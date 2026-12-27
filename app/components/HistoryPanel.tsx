@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { Clock, X } from "lucide-react";
 import type { HistoryItem } from "@/app/lib/history";
+import { resolutionLabel } from "@/app/lib/resolution";
 
 export default function HistoryPanel({
   items,
@@ -58,7 +59,7 @@ export default function HistoryPanel({
                   {item.title}
                 </span>
                 <span className="block text-xs text-zinc-600 dark:text-zinc-400">
-                  {item.resolution}
+                  {resolutionLabel(item.resolution)}
                 </span>
               </span>
             </button>

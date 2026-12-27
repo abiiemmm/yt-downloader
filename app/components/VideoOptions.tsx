@@ -1,7 +1,8 @@
 import { formatDuration } from "@/app/lib/duration";
+import { resolutionLabel } from "@/app/lib/resolution";
 import Image from "next/image";
 import { useState } from "react";
-import { Download, LoaderCircle, Music, Video } from "lucide-react";
+import { ChevronDown, Download, LoaderCircle, Music, Video } from "lucide-react";
 import type { AudioBitrate, DownloadProgress, VideoInfo, VideoFormat } from "@/app/lib/types";
 
 function sizeText(bytes: number | null) {
@@ -45,7 +46,7 @@ export default function VideoOptions({
           )}
         </div>
       </div>
-      <fieldset disabled={!!progress} className="space-y-4">
+      <fieldset disabled={!!progress} className="min-w-0 space-y-4">
         <legend className="sr-only">Pilih format</legend>
         <div className="grid grid-cols-2 gap-3 text-sm font-bold">
           {!!videos.length && (
@@ -69,35 +70,51 @@ export default function VideoOptions({
             </button>
           )}
         </div>
-        <label className="block space-y-2 text-sm font-semibold">
-          <span>{audioOnly ? "Kualitas audio" : "Resolusi video dengan suara"}</span>
-          <select
-            className="w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] p-3"
-            value={audioOnly ? bitrate : format.formatId}
-            onChange={(e) =>
-              audioOnly ? setBitrate(e.target.value as AudioBitrate) : setSelectedId(e.target.value)
-            }
-          >
-            {audioOnly ? (
-              <>
-                <option value="best">Terbaik</option>
-                {["320", "192", "128"].map((b) => (
-                  <option value={b} key={b}>
-                    {b} kbps
+        <div className="flex min-w-0 flex-col gap-3 text-sm">
+          <label htmlFor="download-quality" className="font-semibold">
+            {audioOnly ? "Kualitas audio" : "Resolusi video dengan suara"}
+          </label>
+          <div className="relative">
+            <select
+              id="download-quality"
+              aria-describedby={audioOnly ? undefined : "video-dimensions"}
+              className="block w-full min-w-0 appearance-none rounded-xl border border-[var(--line)] bg-[var(--paper)] py-3 pr-9 pl-3 font-semibold max-[360px]:text-[13px]"
+              value={audioOnly ? bitrate : format.formatId}
+              onChange={(e) =>
+                audioOnly ? setBitrate(e.target.value as AudioBitrate) : setSelectedId(e.target.value)
+              }
+            >
+              {audioOnly ? (
+                <>
+                  <option value="best">Terbaik</option>
+                  {["320", "192", "128"].map((b) => (
+                    <option value={b} key={b}>
+                      {b} kbps
+                    </option>
+                  ))}
+                </>
+              ) : (
+                videos.map((f) => (
+                  <option key={f.formatId} value={f.formatId}>
+                    {resolutionLabel(f.resolution)}
+                    {sizeText(f.hasAudio ? f.filesize : (f.totalFilesize ?? null))}
                   </option>
-                ))}
-              </>
-            ) : (
-              videos.map((f) => (
-                <option key={f.formatId} value={f.formatId}>
-                  {f.resolution.replace("x", " × ")}
-                  {f.fps && f.fps > 30 ? " · " + f.fps + " fps" : ""}
-                  {sizeText(f.hasAudio ? f.filesize : (f.totalFilesize ?? null))}
-                </option>
-              ))
-            )}
-          </select>
-        </label>
+                ))
+              )}
+            </select>
+            <ChevronDown
+              aria-hidden="true"
+              size={18}
+              className="muted pointer-events-none absolute top-1/2 right-3 -translate-y-1/2"
+            />
+          </div>
+          {!audioOnly && (
+            <p id="video-dimensions" className="muted text-xs">
+              {format.resolution.replace("x", " × ")} piksel
+              {format.fps ? ` · ${format.fps} fps` : ""}
+            </p>
+          )}
+        </div>
         <p className="muted text-xs">
           Maksimal 1 GiB per berkas. Biarkan tab ini terbuka sampai selesai.
         </p>

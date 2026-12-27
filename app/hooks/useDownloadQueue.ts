@@ -6,6 +6,7 @@ import { downloadFile, RateLimitError, fetchInfo, errorText } from "@/app/lib/do
 import { saveFile, buildFilename } from "@/app/lib/save-file";
 import { getSettings } from "@/app/lib/settings";
 import { addHistoryItem } from "@/app/lib/history";
+import { resolutionPixels } from "@/app/lib/resolution";
 
 type NewQueueEntry = { url: string; title: string; thumbnail: string };
 
@@ -16,11 +17,6 @@ type FormatLike = {
   isAudioOnly?: boolean;
 };
 
-function heightOf(resolution: string): number {
-  const h = parseInt(resolution.split("x")[1] || "", 10);
-  return Number.isFinite(h) ? h : 0;
-}
-
 function pickFormat(formats: FormatLike[], quality: BatchQuality): FormatLike | undefined {
   if (quality === "audio") return formats.find((f) => f.isAudioOnly);
 
@@ -30,10 +26,10 @@ function pickFormat(formats: FormatLike[], quality: BatchQuality): FormatLike | 
 
   const target = parseInt(quality, 10);
   const atOrBelow = videoFormats.filter((f) => {
-    const h = heightOf(f.resolution);
+    const h = resolutionPixels(f.resolution);
     return h > 0 && h <= target;
   });
-  // Formats arrive sorted tallest-first, so the first match is the closest fit at or below target.
+  // Formats arrive in descending order of quality.
   return atOrBelow[0] || videoFormats[videoFormats.length - 1];
 }
 
