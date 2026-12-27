@@ -7,17 +7,19 @@ import type { QueueItem } from "@/app/lib/types";
 function statusLabel(item: QueueItem): string {
   switch (item.status) {
     case "queued":
-      return "Waiting…";
+      return "Menunggu";
     case "fetching":
-      return "Fetching info…";
+      return "Memeriksa video…";
     case "downloading":
-      return item.percent > 0 ? `Downloading… ${item.percent}%` : "Starting…";
+      return item.percent > 0 ? `Mengunduh… ${item.percent}%` : "Menyiapkan…";
     case "merging":
-      return `Merging… ${item.percent}%`;
+      return `Memproses… ${item.percent}%`;
+    case "saving":
+      return "Menyimpan berkas…";
     case "done":
-      return "Done";
+      return "Dikirim ke browser";
     case "error":
-      return item.error || "Failed";
+      return item.error || "Gagal";
   }
 }
 
@@ -41,33 +43,33 @@ export default function QueuePanel({
   const hasFinished = items.some((it) => it.status === "done" || it.status === "error");
 
   return (
-    <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow-xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-3">
+    <div className="panel p-5 space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+        <h3 className="text-base font-bold flex items-center gap-1.5">
           <ListChecks className="w-3.5 h-3.5" />
-          Download Queue
+          Antrean unduhan
         </h3>
         {hasFinished && (
           <button
             onClick={onClearFinished}
-            className="text-xs text-zinc-400 hover:text-red-500 transition-colors"
+            className="text-sm py-2 text-zinc-600 dark:text-zinc-400 hover:text-red-500 transition-colors"
           >
-            Clear finished
+            Bersihkan
           </button>
         )}
       </div>
 
       {paused && (
-        <div className="flex items-center justify-between gap-3 text-amber-700 dark:text-amber-400 text-sm bg-amber-50 dark:bg-amber-950/30 p-3 rounded-lg">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-amber-700 dark:text-amber-400 text-sm bg-amber-50 dark:bg-amber-950/30 p-3 rounded-lg">
           <span className="flex items-start gap-2">
             <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-            {pauseReason || "Queue paused"}
+            {pauseReason} Antrean akan dilanjutkan otomatis.
           </span>
           <button
             onClick={onResume}
             className="flex-shrink-0 text-xs font-semibold px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white transition-colors"
           >
-            Resume
+            Lanjutkan
           </button>
         </div>
       )}
@@ -96,12 +98,12 @@ export default function QueuePanel({
                       ? "text-red-500 dark:text-red-400"
                       : item.status === "done"
                         ? "text-green-600 dark:text-green-400"
-                        : "text-zinc-500 dark:text-zinc-500"
+                        : "text-zinc-600 dark:text-zinc-400"
                   }`}
                 >
-                  {(item.status === "fetching" || item.status === "downloading" || item.status === "merging") && (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  )}
+                  {(item.status === "fetching" ||
+                    item.status === "downloading" ||
+                    item.status === "merging") && <Loader2 className="w-3 h-3 animate-spin" />}
                   {item.status === "done" && <CheckCircle2 className="w-3 h-3" />}
                   {item.status === "error" && <AlertCircle className="w-3 h-3" />}
                   {statusLabel(item)}
@@ -116,13 +118,15 @@ export default function QueuePanel({
                 )}
               </span>
             </div>
-            <button
-              onClick={() => onRemove(item.id)}
-              aria-label="Remove from queue"
-              className="opacity-0 group-hover:opacity-100 p-1.5 text-zinc-400 hover:text-red-500 transition-all flex-shrink-0"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+            {["queued", "error", "done"].includes(item.status) && (
+              <button
+                onClick={() => onRemove(item.id)}
+                aria-label={"Hapus dari antrean " + item.title}
+                className="p-3 text-zinc-500 dark:text-zinc-400 hover:text-red-500 transition-all flex-shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </li>
         ))}
       </ul>

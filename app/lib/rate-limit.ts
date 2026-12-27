@@ -1,16 +1,19 @@
-import { NextRequest } from "next/server";
+import { isIP } from "node:net";
 
 type Bucket = { count: number; resetAt: number };
 
 const buckets = new Map<string, Bucket>();
 
 // Periodically drop expired buckets so the map doesn't grow forever.
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, bucket] of buckets) {
-    if (bucket.resetAt <= now) buckets.delete(key);
-  }
-}, 5 * 60 * 1000).unref?.();
+setInterval(
+  () => {
+    const now = Date.now();
+    for (const [key, bucket] of buckets) {
+      if (bucket.resetAt <= now) buckets.delete(key);
+    }
+  },
+  5 * 60 * 1000,
+).unref?.();
 
 /**
  * x-forwarded-for/x-real-ip are client-supplied unless a trusted reverse
@@ -21,29 +24,26 @@ setInterval(() => {
  * sits in front (set TRUST_PROXY_HEADERS=true); otherwise fall back to a
  * shared bucket, which still caps total abuse even without per-client IPs.
  */
-export function getClientIp(request: NextRequest): string {
+export function getClientIp(request: Request): string {
   if (process.env.TRUST_PROXY_HEADERS !== "true") return "unknown";
 
   const forwardedFor = request.headers.get("x-forwarded-for");
-  if (forwardedFor) return forwardedFor.split(",")[0].trim();
-  return request.headers.get("x-real-ip") || "unknown";
+  const ip = forwardedFor?.split(",")[0].trim() || request.headers.get("x-real-ip");
+  return ip && isIP(ip) ? ip : "unknown";
 }
 
-/**
- * Fixed-window rate limiter, in-memory (single-instance only).
- * Returns true if the request is allowed, false if it should be rejected.
- */
-export function rateLimit(key: string, limit: number, windowMs: number): boolean {
+// Returns the seconds until a blocked request can be retried, or zero.
+export function rateLimit(key: string, limit: number, windowMs: number): number {
   const now = Date.now();
   const bucket = buckets.get(key);
 
   if (!bucket || bucket.resetAt <= now) {
     buckets.set(key, { count: 1, resetAt: now + windowMs });
-    return true;
+    return 0;
   }
 
-  if (bucket.count >= limit) return false;
+  if (bucket.count >= limit) return Math.ceil((bucket.resetAt - now) / 1000);
 
   bucket.count += 1;
-  return true;
+  return 0;
 }

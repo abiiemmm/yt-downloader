@@ -15,7 +15,11 @@ coverage
 npm-debug.log*
 
 # Local env files
-.env*.local
+.env*
+.tools
+*.tsbuildinfo
+*.mp3
+*.m4a
 
 # Vercel
 .vercel

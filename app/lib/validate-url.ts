@@ -1,45 +1,45 @@
-const VALID_DOMAINS = [
+const hosts = new Set([
   "youtube.com",
   "www.youtube.com",
-  "youtu.be",
+  "m.youtube.com",
   "music.youtube.com",
   "youtube-nocookie.com",
   "www.youtube-nocookie.com",
-];
+  "youtu.be",
+]);
 
-export function isValidYouTubeVideoUrl(url: string): boolean {
+export const videoIdPattern = /^[\w-]{11}$/;
+export const formatIdPattern = /^\d{1,6}(?:-[\w-]{1,32})?$/;
+
+export function parseYouTubeUrl(input: unknown) {
+  if (typeof input !== "string" || input.length > 2048) return null;
+  const value = input.trim();
+  if (!value || /[\s\\]/.test(value)) return null;
   try {
-    const parsed = new URL(url.trim());
-    const hostname = parsed.hostname.toLowerCase();
+    const url = new URL(/^https?:\/\//i.test(value) ? value : "https://" + value);
+    if (!hosts.has(url.hostname) || url.username || url.password || url.port) return null;
 
-    if (!VALID_DOMAINS.includes(hostname)) return false;
-
-    if (hostname === "youtu.be") {
-      return parsed.pathname.length > 1;
+    // Only pass an ID and a known HTTPS endpoint to the downloader.
+    const path = url.pathname.replace(/\/$/, "");
+    let id: string | null | undefined;
+    if (url.hostname === "youtu.be") {
+      id = path.slice(1);
+    } else if (path === "/playlist") {
+      const list = url.searchParams.get("list");
+      if (!list || !/^[\w-]{10,128}$/.test(list)) return null;
+      return {
+        type: "playlist" as const,
+        id: list,
+        url: "https://www.youtube.com/playlist?list=" + list,
+      };
+    } else if (path === "/watch") {
+      id = url.searchParams.get("v");
+    } else {
+      id = path.match(/^\/(?:shorts|embed|live|v)\/([\w-]+)$/)?.[1];
     }
-
-    const videoId = parsed.searchParams.get("v");
-    return !!videoId && videoId.length >= 10;
+    if (!id || !videoIdPattern.test(id)) return null;
+    return { type: "video" as const, id, url: "https://www.youtube.com/watch?v=" + id };
   } catch {
-    return false;
+    return null;
   }
-}
-
-export function isValidYouTubePlaylistUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url.trim());
-    const hostname = parsed.hostname.toLowerCase();
-
-    if (!VALID_DOMAINS.includes(hostname)) return false;
-    if (parsed.pathname !== "/playlist") return false;
-
-    const listId = parsed.searchParams.get("list");
-    return !!listId && listId.length >= 10;
-  } catch {
-    return false;
-  }
-}
-
-export function isValidYouTubeUrl(url: string): boolean {
-  return isValidYouTubeVideoUrl(url) || isValidYouTubePlaylistUrl(url);
 }

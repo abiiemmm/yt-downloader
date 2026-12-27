@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AudioBitrate, BatchQuality, QueueItem } from "@/app/lib/types";
-import { downloadToBlob, RateLimitError } from "@/app/lib/download-client";
-import { saveBlob, buildFilename } from "@/app/lib/save-file";
+import { downloadFile, RateLimitError, fetchInfo, errorText } from "@/app/lib/download-client";
+import { saveFile, buildFilename } from "@/app/lib/save-file";
 import { getSettings } from "@/app/lib/settings";
 import { addHistoryItem } from "@/app/lib/history";
 
@@ -39,7 +39,8 @@ function pickFormat(formats: FormatLike[], quality: BatchQuality): FormatLike | 
 
 export function useDownloadQueue(onHistoryChange: () => void) {
   const [queue, setQueue] = useState<QueueItem[]>([]);
-  const [paused, setPaused] = useState(false);
+  const [retryAfter, setRetryAfter] = useState(0);
+  const paused = retryAfter > 0;
   const [pauseReason, setPauseReason] = useState("");
   const processingRef = useRef(false);
 
@@ -51,21 +52,19 @@ export function useDownloadQueue(onHistoryChange: () => void) {
     (entries: NewQueueEntry[], quality: BatchQuality, audioBitrate: AudioBitrate) => {
       setQueue((prev) => [
         ...prev,
-        ...entries.map(
-          (e): QueueItem => ({
-            id: crypto.randomUUID(),
-            url: e.url,
-            title: e.title,
-            thumbnail: e.thumbnail,
-            quality,
-            audioBitrate,
-            status: "queued",
-            percent: 0,
-          })
-        ),
+        ...entries.map((e): QueueItem => ({
+          id: crypto.randomUUID(),
+          url: e.url,
+          title: e.title,
+          thumbnail: e.thumbnail,
+          quality,
+          audioBitrate,
+          status: "queued",
+          percent: 0,
+        })),
       ]);
     },
-    []
+    [],
   );
 
   const removeItem = useCallback((id: string) => {
@@ -77,9 +76,15 @@ export function useDownloadQueue(onHistoryChange: () => void) {
   }, []);
 
   const resume = useCallback(() => {
-    setPaused(false);
+    setRetryAfter(0);
     setPauseReason("");
   }, []);
+
+  useEffect(() => {
+    if (!retryAfter) return;
+    const timer = setTimeout(resume, retryAfter * 1000);
+    return () => clearTimeout(timer);
+  }, [retryAfter, resume]);
 
   useEffect(() => {
     if (paused || processingRef.current) return;
@@ -91,19 +96,13 @@ export function useDownloadQueue(onHistoryChange: () => void) {
     (async () => {
       updateItem(next.id, { status: "fetching", percent: 0, error: undefined });
       try {
-        const infoRes = await fetch("/api/info", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: next.url }),
-        });
-        const info = await infoRes.json();
-        if (!infoRes.ok) throw new Error(info.error || "Failed to fetch info");
-        if (info.type !== "video") throw new Error("Playlist links can't be queued directly");
+        const info = await fetchInfo(next.url);
+        if (info.type !== "video") throw new Error("Pilih video di dalam playlist.");
 
         const chosen = pickFormat(info.formats, next.quality);
-        if (!chosen) throw new Error("No matching format found");
+        if (!chosen) throw new Error("Kualitas yang dipilih tidak tersedia.");
 
-        const blob = await downloadToBlob(
+        const response = await downloadFile(
           {
             url: next.url,
             formatId: chosen.formatId,
@@ -113,9 +112,12 @@ export function useDownloadQueue(onHistoryChange: () => void) {
           },
           (progress) =>
             updateItem(next.id, {
-              status: progress.status === "merging" ? "merging" : "downloading",
+              status:
+                progress.status === "merging" || progress.status === "saving"
+                  ? progress.status
+                  : "downloading",
               percent: progress.percent,
-            })
+            }),
         );
 
         const settings = getSettings();
@@ -125,7 +127,7 @@ export function useDownloadQueue(onHistoryChange: () => void) {
           resolution: chosen.resolution,
           ext,
         });
-        await saveBlob(blob, filename, settings.askSaveLocation);
+        await saveFile(response, filename);
 
         addHistoryItem({
           title: info.title,
@@ -138,14 +140,14 @@ export function useDownloadQueue(onHistoryChange: () => void) {
         updateItem(next.id, { status: "done", percent: 100 });
       } catch (err) {
         if (err instanceof RateLimitError) {
-          setPaused(true);
+          setRetryAfter(err.retryAfter);
           setPauseReason(err.message);
           updateItem(next.id, { status: "queued", percent: 0 });
         } else {
           updateItem(next.id, {
             status: "error",
             percent: 0,
-            error: err instanceof Error ? err.message : "Failed",
+            error: errorText(err),
           });
         }
       } finally {

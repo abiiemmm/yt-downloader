@@ -1,58 +1,69 @@
-import { EventEmitter } from "events";
-import { cleanupJobFiles } from "@/app/lib/ytdlp-download";
+import { mkdtempSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-export type JobStatus = "pending" | "downloading" | "merging" | "done" | "error";
-
-export type JobState = {
-  status: JobStatus;
+export type JobEvent = {
+  status: "pending" | "downloading" | "merging" | "done" | "error";
   percent: number;
-  tmpDir: string;
-  tmpBase: string;
-  filePath?: string;
   error?: string;
-  createdAt: number;
 };
 
-export type JobEvent = { status: JobStatus; percent: number; error?: string };
+type Job = JobEvent & {
+  dir: string;
+  filePath?: string;
+  streaming?: boolean;
+  listeners: Set<(event: JobEvent) => void>;
+};
 
-const jobs = new Map<string, JobState>();
-const emitter = new EventEmitter();
-emitter.setMaxListeners(0);
+// Route bundles in one Next.js process must share the same jobs.
+const shared = globalThis as typeof globalThis & { downloadJobs?: Map<string, Job> };
+const jobs = (shared.downloadJobs ??= new Map<string, Job>());
 
-const JOB_TTL_MS = 15 * 60 * 1000;
-
-// Sweep stale jobs (e.g. the client navigated away before fetching the file)
-// so their temp files and map entries don't accumulate forever.
-setInterval(() => {
-  const now = Date.now();
-  for (const [id, job] of jobs) {
-    if (now - job.createdAt > JOB_TTL_MS) {
-      cleanupJobFiles(job.tmpDir, job.tmpBase);
-      jobs.delete(id);
-    }
+export function createJob(id: string) {
+  if (
+    jobs.size >= 5 ||
+    [...jobs.values()].filter((j) => !["done", "error"].includes(j.status)).length >= 2
+  ) {
+    return null;
   }
-}, 5 * 60 * 1000).unref?.();
-
-export function createJob(id: string, tmpDir: string, tmpBase: string) {
-  jobs.set(id, { status: "pending", percent: 0, tmpDir, tmpBase, createdAt: Date.now() });
+  const dir = mkdtempSync(join(tmpdir(), "yt-download-"));
+  const job: Job = { dir, status: "pending", percent: 0, listeners: new Set() };
+  jobs.set(id, job);
+  return job;
 }
 
-export function getJob(id: string): JobState | undefined {
+export function getJob(id: string) {
   return jobs.get(id);
 }
 
-export function updateJob(id: string, patch: Partial<JobState>) {
-  const job = jobs.get(id);
-  if (!job) return;
-  Object.assign(job, patch);
-  emitter.emit(id, { status: job.status, percent: job.percent, error: job.error } satisfies JobEvent);
-}
-
-export function subscribeJob(id: string, listener: (event: JobEvent) => void) {
-  emitter.on(id, listener);
-  return () => emitter.off(id, listener);
+function cleanup(dir: string) {
+  void rm(/* turbopackIgnore: true */ dir, { recursive: true, force: true, maxRetries: 3 }).catch(
+    () => console.warn("Gagal menghapus folder unduhan sementara."),
+  );
 }
 
 export function deleteJob(id: string) {
+  const job = jobs.get(id);
+  if (!job) return;
   jobs.delete(id);
+  cleanup(job.dir);
+}
+
+export function updateJob(id: string, patch: Partial<JobEvent> & { filePath?: string }) {
+  const job = jobs.get(id);
+  if (!job) return;
+  Object.assign(job, patch);
+  const { status, percent, error } = job;
+  for (const listener of job.listeners) listener({ status, percent, error });
+  if (status === "error" || status === "done") {
+    if (status === "error") cleanup(job.dir);
+    // Expire only after processing, never halfway through a file transfer.
+    setTimeout(
+      () => {
+        if (!job.streaming) deleteJob(id);
+      },
+      status === "done" ? 15 * 60_000 : 30_000,
+    ).unref();
+  }
 }

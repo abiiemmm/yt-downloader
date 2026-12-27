@@ -6,11 +6,13 @@ import type { HistoryItem } from "@/app/lib/history";
 
 export default function HistoryPanel({
   items,
+  disabled,
   onSelect,
   onRemove,
   onClear,
 }: {
   items: HistoryItem[];
+  disabled: boolean;
   onSelect: (url: string) => void;
   onRemove: (id: string) => void;
   onClear: () => void;
@@ -18,23 +20,26 @@ export default function HistoryPanel({
   if (items.length === 0) return null;
 
   return (
-    <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow-xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-3">
+    <div className="panel p-5 space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+        <h3 className="text-base font-bold flex items-center gap-1.5">
           <Clock className="w-3.5 h-3.5" />
-          Recent Downloads
+          Riwayat unduhan
         </h3>
         <button
-          onClick={onClear}
-          className="text-xs text-zinc-400 hover:text-red-500 transition-colors"
+          onClick={() => {
+            if (window.confirm("Hapus semua riwayat unduhan dari browser ini?")) onClear();
+          }}
+          className="text-sm py-2 text-zinc-600 dark:text-zinc-400 hover:text-red-500 transition-colors"
         >
-          Clear all
+          Hapus semua
         </button>
       </div>
       <ul className="space-y-1.5">
         {items.map((item) => (
           <li key={item.id} className="flex items-center gap-2 group">
             <button
+              disabled={disabled}
               onClick={() => onSelect(item.url)}
               className="flex-1 min-w-0 flex items-center gap-2 text-left p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
             >
@@ -52,15 +57,15 @@ export default function HistoryPanel({
                 <span className="block text-sm text-zinc-800 dark:text-zinc-200 truncate">
                   {item.title}
                 </span>
-                <span className="block text-xs text-zinc-500 dark:text-zinc-500">
+                <span className="block text-xs text-zinc-600 dark:text-zinc-400">
                   {item.resolution}
                 </span>
               </span>
             </button>
             <button
               onClick={() => onRemove(item.id)}
-              aria-label="Remove from history"
-              className="opacity-0 group-hover:opacity-100 p-1.5 text-zinc-400 hover:text-red-500 transition-all flex-shrink-0"
+              aria-label={"Hapus dari riwayat " + item.title}
+              className="p-3 text-zinc-500 dark:text-zinc-400 hover:text-red-500 transition-all flex-shrink-0"
             >
               <X className="w-3.5 h-3.5" />
             </button>

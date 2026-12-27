@@ -15,12 +15,24 @@ export function getSettings(): Settings {
   if (typeof window === "undefined") return DEFAULTS;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Settings>) } : DEFAULTS;
+    const settings = raw && JSON.parse(raw);
+    return {
+      filenamePattern:
+        typeof settings?.filenamePattern === "string" && settings.filenamePattern.trim()
+          ? settings.filenamePattern.slice(0, 120)
+          : DEFAULT_FILENAME_PATTERN,
+      askSaveLocation: settings?.askSaveLocation === true,
+    };
   } catch {
     return DEFAULTS;
   }
 }
 
-export function saveSettings(settings: Settings): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+export function saveSettings(settings: Settings): boolean {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    return true;
+  } catch {
+    return false;
+  }
 }

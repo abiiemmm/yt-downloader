@@ -14,14 +14,31 @@ export function getHistory(): HistoryItem[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as HistoryItem[]) : [];
+    const items = raw && JSON.parse(raw);
+    if (!Array.isArray(items)) return [];
+    return items
+      .filter(
+        (item) =>
+          item &&
+          typeof item.id === "string" &&
+          typeof item.title === "string" &&
+          typeof item.url === "string" &&
+          typeof item.resolution === "string" &&
+          typeof item.thumbnail === "string" &&
+          item.thumbnail.startsWith("https://i.ytimg.com/"),
+      )
+      .slice(0, MAX_ITEMS);
   } catch {
     return [];
   }
 }
 
 function save(items: HistoryItem[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  } catch {
+    // A blocked or full browser store must not fail a download.
+  }
 }
 
 export function addHistoryItem(item: Omit<HistoryItem, "id" | "downloadedAt">): HistoryItem[] {
@@ -41,6 +58,6 @@ export function removeHistoryItem(id: string): HistoryItem[] {
 }
 
 export function clearHistory(): HistoryItem[] {
-  localStorage.removeItem(STORAGE_KEY);
+  save([]);
   return [];
 }

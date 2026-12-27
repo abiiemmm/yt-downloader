@@ -1,56 +1,50 @@
-import { NextRequest } from "next/server";
-import { getJob, subscribeJob, type JobEvent } from "@/app/lib/download-jobs";
+import { getJob, type JobEvent } from "@/app/lib/download-jobs";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ jobId: string }> }
-) {
+export async function GET(request: Request, { params }: { params: Promise<{ jobId: string }> }) {
   const { jobId } = await params;
-
-  if (!getJob(jobId)) {
-    return new Response("Job not found", { status: 404 });
-  }
+  const job = getJob(jobId);
+  if (!job) return new Response("Unduhan tidak ditemukan", { status: 404 });
+  if (job.listeners.size >= 4) return new Response(null, { status: 429 });
 
   const encoder = new TextEncoder();
-  let unsubscribe: (() => void) | null = null;
-
+  let unsubscribe: () => void;
   const stream = new ReadableStream({
     start(controller) {
-      const send = (event: string, data: unknown) => {
-        controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
-      };
-
-      const emit = (evt: JobEvent) => {
-        if (evt.status === "done") {
-          send("done", {});
-          unsubscribe?.();
+      const emit = ({ status, percent, error }: JobEvent) => {
+        const done = status === "done" || status === "error";
+        const event = status === "error" ? "failed" : done ? "done" : "progress";
+        const data = done ? { message: error } : { status, percent };
+        if (done || (controller.desiredSize ?? 0) > 0) {
+          controller.enqueue(
+            encoder.encode("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n"),
+          );
+        }
+        if (done) {
+          unsubscribe();
           controller.close();
-        } else if (evt.status === "error") {
-          send("failed", { message: evt.error || "Download failed" });
-          unsubscribe?.();
-          controller.close();
-        } else {
-          send("progress", { status: evt.status, percent: evt.percent });
         }
       };
-
-      const current = getJob(jobId);
-      if (current) emit({ status: current.status, percent: current.percent, error: current.error });
-
-      if (current && current.status !== "done" && current.status !== "error") {
-        unsubscribe = subscribeJob(jobId, emit);
-      }
+      const heartbeat = setInterval(() => {
+        if ((controller.desiredSize ?? 0) > 0) controller.enqueue(encoder.encode(": ping\n\n"));
+      }, 15_000);
+      unsubscribe = () => {
+        clearInterval(heartbeat);
+        job.listeners.delete(emit);
+        request.signal.removeEventListener("abort", unsubscribe);
+      };
+      request.signal.addEventListener("abort", unsubscribe, { once: true });
+      job.listeners.add(emit);
+      emit(job);
     },
     cancel() {
-      unsubscribe?.();
+      unsubscribe();
     },
   });
-
   return new Response(stream, {
     headers: {
       "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
+      "Cache-Control": "private, no-store, no-transform",
+      "X-Accel-Buffering": "no",
     },
   });
 }

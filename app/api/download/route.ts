@@ -1,59 +1,49 @@
-import { NextRequest, NextResponse } from "next/server";
-import os from "os";
-import crypto from "crypto";
-import { isValidYouTubeVideoUrl } from "@/app/lib/validate-url";
+import { formatIdPattern, parseYouTubeUrl } from "@/app/lib/validate-url";
 import { getClientIp, rateLimit } from "@/app/lib/rate-limit";
 import { createJob, updateJob } from "@/app/lib/download-jobs";
-import { runDownloadJob, cleanupJobFiles } from "@/app/lib/ytdlp-download";
+import { runDownloadJob } from "@/app/lib/ytdlp-download";
+import { downloadError } from "@/app/lib/ytdlp";
+import { failure, readInput } from "@/app/lib/request";
 
-export async function POST(request: NextRequest): Promise<NextResponse> {
-  if (!rateLimit(`download:${getClientIp(request)}`, 5, 5 * 60 * 1000)) {
-    return NextResponse.json(
-      { error: "Too many downloads, please slow down" },
-      { status: 429 }
-    );
+export async function POST(request: Request) {
+  const data = await readInput(request);
+  if (data instanceof Response) return data;
+  const video = parseYouTubeUrl(data.url);
+  if (video?.type !== "video") return failure("Tautan video YouTube tidak valid.", 400);
+
+  const { formatId, hasAudio = false, audioOnly = false, audioBitrate = "best" } = data;
+  const validFormat =
+    formatId === undefined ||
+    (typeof formatId === "string" &&
+      (formatIdPattern.test(formatId) || (audioOnly && formatId === "bestaudio/best")));
+  if (
+    !validFormat ||
+    typeof hasAudio !== "boolean" ||
+    typeof audioOnly !== "boolean" ||
+    (audioBitrate !== "best" &&
+      audioBitrate !== "320" &&
+      audioBitrate !== "192" &&
+      audioBitrate !== "128")
+  ) {
+    return failure("Format atau kualitas audio tidak valid.", 400);
   }
-
-  const { url, formatId, hasAudio, audioOnly, audioBitrate } = await request.json();
-
-  const ALLOWED_BITRATES = new Set(["best", "320", "192", "128"]);
-  const safeAudioBitrate = ALLOWED_BITRATES.has(audioBitrate) ? audioBitrate : "best";
-
-  if (!url || !url.trim()) {
-    return NextResponse.json({ error: "URL is required" }, { status: 400 });
-  }
-
-  if (!isValidYouTubeVideoUrl(url)) {
-    return NextResponse.json({ error: "Invalid YouTube URL" }, { status: 400 });
-  }
-
-  // formatId feeds straight into yt-dlp's -f selector string; it's never
-  // shell-interpreted (spawn runs without shell:true), but it's still
-  // untrusted client input, so pin it to yt-dlp's actual selector charset.
-  if (formatId !== undefined && !/^[\w./+-]{1,64}$/.test(formatId)) {
-    return NextResponse.json({ error: "Invalid format" }, { status: 400 });
-  }
+  const wait = rateLimit("download:" + getClientIp(request), 5, 300_000);
+  if (wait)
+    return failure("Batas unduhan tercapai. Coba lagi dalam " + wait + " detik.", 429, wait);
 
   const jobId = crypto.randomUUID();
-  const tmpDir = os.tmpdir();
-  const tmpBase = `yt-dlp-${Date.now()}-${jobId.slice(0, 8)}`;
-
-  createJob(jobId, tmpDir, tmpBase);
-
-  runDownloadJob(jobId, tmpDir, tmpBase, {
-    url,
-    formatId,
-    hasAudio: hasAudio === true,
-    audioOnly: audioOnly === true,
-    audioBitrate: safeAudioBitrate,
-  }).catch((error) => {
-    console.error("Download job error:", error);
-    cleanupJobFiles(tmpDir, tmpBase);
-    updateJob(jobId, {
-      status: "error",
-      error: error instanceof Error ? error.message : "Failed to download video",
-    });
-  });
-
-  return NextResponse.json({ jobId }, { status: 202 });
+  try {
+    const job = createJob(jobId);
+    if (!job) return failure("Server sibuk. Coba lagi dalam 15 detik.", 429, 15);
+    runDownloadJob(jobId, job.dir, {
+      url: video.url,
+      formatId,
+      hasAudio,
+      audioOnly,
+      audioBitrate,
+    }).catch((error) => updateJob(jobId, { status: "error", error: downloadError(error) }));
+    return Response.json({ jobId }, { status: 202 });
+  } catch {
+    return failure("Folder sementara tidak tersedia. Periksa ruang penyimpanan server.", 503);
+  }
 }
