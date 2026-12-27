@@ -1,375 +1,331 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Image from "next/image";
-import { Download, Loader2, Video, AlertCircle, CheckCircle2, Clock, Music } from "lucide-react";
-import ThemeToggle from "@/app/components/ThemeToggle";
-import SettingsPanel from "@/app/components/SettingsPanel";
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  ChevronDown,
+  Clipboard,
+  Download,
+  Link2,
+  ListVideo,
+  LoaderCircle,
+  Music,
+  Video,
+  X,
+} from "lucide-react";
 import HistoryPanel from "@/app/components/HistoryPanel";
+import MediaArt from "@/app/components/MediaArt";
 import PlaylistEntries from "@/app/components/PlaylistEntries";
 import QueuePanel from "@/app/components/QueuePanel";
-import { addHistoryItem, clearHistory, getHistory, removeHistoryItem, type HistoryItem } from "@/app/lib/history";
-import { downloadToBlob } from "@/app/lib/download-client";
-import { saveBlob, buildFilename } from "@/app/lib/save-file";
-import { getSettings } from "@/app/lib/settings";
+import SettingsPanel from "@/app/components/SettingsPanel";
+import ThemeToggle from "@/app/components/ThemeToggle";
+import VideoOptions from "@/app/components/VideoOptions";
 import { useDownloadQueue } from "@/app/hooks/useDownloadQueue";
-import type { AudioBitrate, DownloadProgress, InfoResult } from "@/app/lib/types";
+import { downloadFile, errorText, fetchInfo } from "@/app/lib/download-client";
+import {
+  addHistoryItem,
+  clearHistory,
+  getHistory,
+  removeHistoryItem,
+  type HistoryItem,
+} from "@/app/lib/history";
+import { buildFilename, chooseFile, saveFile } from "@/app/lib/save-file";
+import { getSettings } from "@/app/lib/settings";
+import type { AudioBitrate, DownloadProgress, InfoResult, VideoFormat } from "@/app/lib/types";
+import { parseYouTubeUrl } from "@/app/lib/validate-url";
 
-const AUDIO_BITRATES: { value: AudioBitrate; label: string }[] = [
-  { value: "best", label: "Best" },
-  { value: "320", label: "320 kbps" },
-  { value: "192", label: "192 kbps" },
-  { value: "128", label: "128 kbps" },
+const help = [
+  [
+    "Bagaimana cara mengunduh audio saja?",
+    "Tempel tautan video, klik Cek tautan, lalu pilih Audio MP3. Pilih kualitas audio dan tekan Unduh MP3.",
+  ],
+  [
+    "Bisakah saya mengunduh beberapa video sekaligus?",
+    "Gunakan tautan playlist YouTube. Centang video yang diinginkan lalu tambahkan ke antrean. Biarkan tab ini terbuka dan izinkan beberapa unduhan di browser.",
+  ],
+  [
+    "Di mana berkas disimpan?",
+    "Cek folder Unduhan atau daftar unduhan di browser. Jika didukung, buka Pengaturan untuk memilih lokasi saat mengunduh satu berkas.",
+  ],
 ];
 
 export default function Home() {
   const [url, setUrl] = useState("");
   const [fetching, setFetching] = useState(false);
-  const [downloading, setDownloading] = useState(false);
-  const [downloadProgress, setDownloadProgress] = useState<DownloadProgress | null>(null);
+  const [progress, setProgress] = useState<DownloadProgress | null>(null);
   const [result, setResult] = useState<InfoResult | null>(null);
-  const [selectedFormatId, setSelectedFormatId] = useState<string>("");
-  const [selectedHasAudio, setSelectedHasAudio] = useState<boolean>(false);
-  const [selectedAudioOnly, setSelectedAudioOnly] = useState<boolean>(false);
-  const [audioBitrate, setAudioBitrate] = useState<AudioBitrate>("best");
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [history, setHistory] = useState<HistoryItem[]>([]);
-
-  const refreshHistory = () => setHistory(getHistory());
-
-  const { queue, addToQueue, removeItem: removeQueueItem, clearFinished, paused, pauseReason, resume } =
-    useDownloadQueue(refreshHistory);
+  const input = useRef<HTMLInputElement>(null);
+  const busy = fetching || !!progress;
+  const { queue, addToQueue, removeItem, clearFinished, paused, pauseReason, resume } =
+    useDownloadQueue(() => setHistory(getHistory()));
 
   useEffect(() => {
-    // localStorage isn't available during SSR, so this can only run client-side.
+    // Browser storage is only available after hydration.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setHistory(getHistory());
   }, []);
 
-  const formatDuration = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    return `${mins}:${secs.toString().padStart(2, "0")}`;
-  };
-
-  const formatFileSize = (bytes: number | null | undefined) => {
-    if (!bytes) return "Unknown";
-    const mb = bytes / (1024 * 1024);
-    if (mb < 1024) return `${mb.toFixed(1)} MB`;
-    return `${(mb / 1024).toFixed(1)} GB`;
-  };
-
-  const fetchResolutions = async (targetUrl?: string) => {
-    const queryUrl = (targetUrl ?? url).trim();
-    if (!queryUrl) return;
-
+  function edit(value: string) {
+    setUrl(value);
     setError("");
+    setSuccess("");
     setResult(null);
-    setFetching(true);
+  }
 
+  async function paste() {
     try {
-      const res = await fetch("/api/info", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: queryUrl }),
-      });
+      const text = await navigator.clipboard.readText();
+      if (input.current?.disabled || input.current?.value) return;
+      edit(text.trim());
+    } catch {
+      setError("Akses papan klip diblokir. Tempel tautan secara manual di kolom di atas.");
+    }
+    input.current?.focus();
+  }
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to fetch info");
-
-      setUrl(queryUrl);
-      setResult(data);
-
-      if (data.type === "video" && data.formats?.length) {
-        setSelectedFormatId(data.formats[0].formatId);
-        setSelectedHasAudio(data.formats[0].hasAudio);
-        setSelectedAudioOnly(!!data.formats[0].isAudioOnly);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+  async function lookup(value: string) {
+    if (busy) return;
+    edit(value.trim());
+    const source = parseYouTubeUrl(value);
+    if (!source) {
+      setError("Masukkan tautan video, Shorts, atau playlist dari YouTube.");
+      input.current?.focus();
+      return;
+    }
+    input.current?.blur();
+    setFetching(true);
+    window.scrollTo({ top: 0 });
+    try {
+      setResult(await fetchInfo(source.url));
+      setUrl(source.url);
+      if (input.current) input.current.scrollLeft = 0;
+    } catch (e) {
+      setError(errorText(e));
     } finally {
       setFetching(false);
     }
-  };
+  }
 
-  const handleDownload = async () => {
-    if (!selectedFormatId || !result || result.type !== "video") return;
+  async function download(format: VideoFormat, audioBitrate: AudioBitrate) {
+    if (busy || result?.type !== "video") return;
     setError("");
-    setDownloading(true);
-    setDownloadProgress({ status: "starting", percent: 0 });
-
+    setSuccess("");
+    setProgress({ status: "starting", percent: 0 });
     try {
-      const blob = await downloadToBlob(
+      const settings = getSettings();
+      const { title, thumbnail } = result;
+      const { formatId, resolution, hasAudio, ext } = format;
+      const filename = buildFilename(settings.filenamePattern, { title, resolution, ext });
+      const handle = settings.askSaveLocation ? await chooseFile(filename) : undefined;
+      const response = await downloadFile(
         {
           url,
-          formatId: selectedFormatId,
-          hasAudio: selectedHasAudio,
-          audioOnly: selectedAudioOnly,
+          formatId,
+          hasAudio,
+          audioOnly: !!format.isAudioOnly,
           audioBitrate,
         },
-        (progress) => setDownloadProgress(progress)
+        setProgress,
       );
-
-      const selectedFormat = result.formats.find((f) => f.formatId === selectedFormatId);
-      const settings = getSettings();
-      const ext = selectedAudioOnly ? "mp3" : "mp4";
-      const filename = buildFilename(settings.filenamePattern, {
-        title: result.title || "video",
-        resolution: selectedFormat?.resolution || "",
-        ext,
-      });
-      await saveBlob(blob, filename, settings.askSaveLocation);
-
-      setHistory(
-        addHistoryItem({
-          title: result.title,
-          thumbnail: result.thumbnail,
-          url,
-          resolution: selectedFormat?.resolution || "Unknown",
-        })
+      await saveFile(response, filename, handle);
+      setHistory(addHistoryItem({ title, thumbnail, url, resolution }));
+      setSuccess(
+        handle
+          ? "Berkas berhasil disimpan."
+          : "Berkas dikirim ke browser. Cek daftar unduhan Anda.",
       );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Download failed");
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === "AbortError")) setError(errorText(e));
     } finally {
-      setDownloading(false);
-      setDownloadProgress(null);
+      setProgress(null);
     }
-  };
+  }
 
-  const progressLabel = () => {
-    if (!downloadProgress) return "Downloading...";
-    if (downloadProgress.status === "merging") return `Merging... ${downloadProgress.percent}%`;
-    if (downloadProgress.percent > 0) return `Downloading... ${downloadProgress.percent}%`;
-    return "Starting...";
-  };
-
+  const compact = !!result || queue.length > 0;
   return (
-    <div className="min-h-screen bg-gradient-to-br from-zinc-50 to-zinc-100 dark:from-zinc-950 dark:to-zinc-900 flex flex-col items-center px-4 py-12">
-      <div className="w-full max-w-2xl space-y-8">
-        {/* Header */}
-        <div className="relative text-center space-y-3">
-          <div className="absolute right-0 top-0 flex items-center gap-1">
+    <div className="flex min-h-dvh flex-col">
+      <header className="border-b border-[var(--line)] bg-[var(--paper)]">
+        <div className="mx-auto flex h-17 max-w-6xl items-center justify-between px-4 sm:h-20 sm:px-8">
+          <div className="flex items-center gap-2.5 text-[15px] font-extrabold tracking-tight sm:text-lg">
+            <span className="grid size-9 place-items-center rounded-xl bg-[#de1532] text-white">
+              <Download size={21} strokeWidth={2.6} />
+            </span>
+            YouTube Downloader
+          </div>
+          <div className="flex items-center sm:gap-1">
             <SettingsPanel />
             <ThemeToggle />
           </div>
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-red-600 shadow-lg shadow-red-600/20">
-            <Video className="w-7 h-7 text-white" />
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">
-            YouTube Downloader
-          </h1>
-          <p className="text-zinc-600 dark:text-zinc-400">
-            Paste a link, pick a resolution, and download.
-          </p>
-          <p className="text-xs text-zinc-500 dark:text-zinc-500">
-            Playlist links work too — pick a video from the list.
-          </p>
         </div>
-
-        {/* Input */}
-        <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow-xl border border-zinc-200 dark:border-zinc-800 p-6 space-y-4">
-          <input
-            type="url"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://www.youtube.com/watch?v=..."
-            className="w-full px-4 py-3.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-red-500 transition-all"
-            onKeyDown={(e) => e.key === "Enter" && !fetching && fetchResolutions()}
-          />
-
-          <button
-            onClick={() => fetchResolutions()}
-            disabled={fetching || !url.trim()}
-            className="w-full py-3.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-lg transition-all flex items-center justify-center gap-2 shadow-lg shadow-red-600/25"
+      </header>
+      <main className="mx-auto w-full max-w-[768px] flex-1 px-4 pb-12 sm:px-7">
+        <div className={compact ? "pt-8" : "pt-9 sm:pt-[clamp(2rem,7vh,5.75rem)]"}>
+          {!compact && <MediaArt />}
+          <h1
+            className={
+              compact
+                ? "sr-only"
+                : "mt-4 text-center text-[clamp(1.75rem,6vw,3.25rem)] leading-tight font-extrabold tracking-[-0.05em]"
+            }
           >
-            {fetching ? (
-              <>
-                <Loader2 className="w-5 h-5 animate-spin" />
-                Loading...
-              </>
-            ) : (
-              <>
-                <Video className="w-5 h-5" />
-                Get Resolutions
-              </>
-            )}
-          </button>
-
-          {error && !result && (
-            <div className="flex items-start gap-2 text-red-600 dark:text-red-400 text-sm bg-red-50 dark:bg-red-950/30 p-3 rounded-lg">
-              <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-              <span>{error}</span>
-            </div>
+            Unduh dari <span className="accent">YouTube</span>
+          </h1>
+          {!compact && (
+            <p className="muted mx-auto mt-3 max-w-md text-center text-[15px] leading-relaxed sm:text-base">
+              Simpan video atau audio dari tautan YouTube.
+            </p>
           )}
         </div>
 
-        {/* Playlist */}
-        {result?.type === "playlist" && (
-          <PlaylistEntries
-            title={result.title}
-            entries={result.entries}
-            onSelect={(entryUrl) => fetchResolutions(entryUrl)}
-            onAddToQueue={addToQueue}
-            loading={fetching}
-          />
-        )}
-
-        {/* Queue */}
-        <QueuePanel
-          items={queue}
-          paused={paused}
-          pauseReason={pauseReason}
-          onRemove={removeQueueItem}
-          onClearFinished={clearFinished}
-          onResume={resume}
-        />
-
-        {/* Resolutions */}
-        {result?.type === "video" && (
-          <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
-            {/* Thumbnail */}
-            <div className="relative">
-              {result.thumbnail && (
-                <div className="relative aspect-video w-full bg-zinc-200 dark:bg-zinc-800">
-                  <Image
-                    src={result.thumbnail}
-                    alt={result.title}
-                    fill
-                    unoptimized
-                    className="object-cover"
-                  />
-                </div>
-              )}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
-              <div className="absolute bottom-0 left-0 right-0 p-4">
-                <h2 className="text-lg font-bold text-white line-clamp-2">{result.title}</h2>
-                <div className="flex items-center gap-3 mt-1 text-white/80 text-sm">
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5" />
-                    {formatDuration(result.duration || 0)}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Format list */}
-            <div className="p-5 space-y-3">
-              <h3 className="text-sm font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-                Select Resolution
-              </h3>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {result.formats.map((fmt) => (
-                  <button
-                    key={fmt.formatId}
-                    onClick={() => {
-                      setSelectedFormatId(fmt.formatId);
-                      setSelectedHasAudio(fmt.hasAudio);
-                      setSelectedAudioOnly(!!fmt.isAudioOnly);
-                    }}
-                    className={`flex items-center gap-2 p-3 rounded-xl border-2 transition-all text-left ${
-                      selectedFormatId === fmt.formatId
-                        ? "border-red-600 bg-red-50 dark:bg-red-950/20"
-                        : "border-zinc-200 dark:border-zinc-700 hover:border-zinc-300 dark:hover:border-zinc-600"
-                    }`}
-                  >
-                    <div
-                      className={`w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
-                        selectedFormatId === fmt.formatId
-                          ? "border-red-600 bg-red-600"
-                          : "border-zinc-300 dark:border-zinc-600"
-                      }`}
-                    >
-                      {selectedFormatId === fmt.formatId && (
-                        <CheckCircle2 className="w-2.5 h-2.5 text-white" />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-1">
-                        {fmt.isAudioOnly && <Music className="w-3.5 h-3.5 flex-shrink-0" />}
-                        {fmt.resolution}
-                      </p>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                        {formatFileSize(fmt.totalFilesize ?? fmt.filesize)}
-                        {!fmt.isAudioOnly && (
-                          <span className="text-green-600 dark:text-green-400 ml-1">Audio + Video</span>
-                        )}
-                      </p>
-                    </div>
-                  </button>
-                ))}
-              </div>
-
-              {selectedAudioOnly && (
-                <div className="flex items-center gap-2">
-                  <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-                    Bitrate
-                  </label>
-                  <select
-                    value={audioBitrate}
-                    onChange={(e) => setAudioBitrate(e.target.value as AudioBitrate)}
-                    className="text-sm px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300"
-                  >
-                    {AUDIO_BITRATES.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {/* Download button */}
+        <form
+          className={
+            "panel search flex flex-col gap-2 p-2.5 sm:flex-row " + (compact ? "" : "mt-8")
+          }
+          onSubmit={(e) => {
+            e.preventDefault();
+            lookup(url);
+          }}
+        >
+          <div className="flex min-h-13 min-w-0 flex-1 items-center gap-2 px-2 sm:gap-3 sm:pl-3">
+            <Link2 className="muted shrink-0" size={22} />
+            <input
+              ref={input}
+              aria-label="Tautan YouTube"
+              type="text"
+              inputMode="url"
+              autoCapitalize="none"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={2048}
+              value={url}
+              disabled={busy}
+              onChange={(e) => edit(e.target.value)}
+              placeholder="Tempel tautan YouTube"
+              className="h-12 min-w-0 flex-1 text-base outline-none! placeholder:text-[var(--muted)] sm:text-[15px]"
+            />
+            {url ? (
               <button
-                onClick={handleDownload}
-                disabled={downloading || !selectedFormatId}
-                className="w-full py-3.5 rounded-xl bg-green-600 hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-lg transition-all flex items-center justify-center gap-2 shadow-lg shadow-green-600/25"
+                type="button"
+                className="icon"
+                aria-label="Hapus tautan"
+                disabled={busy}
+                onClick={() => {
+                  edit("");
+                  input.current?.focus();
+                }}
               >
-                {downloading ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    {progressLabel()}
-                  </>
-                ) : (
-                  <>
-                    <Download className="w-5 h-5" />
-                    Download
-                  </>
-                )}
+                <X />
               </button>
-
-              {downloading && downloadProgress && downloadProgress.percent > 0 && (
-                <div className="w-full h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
-                  <div
-                    className="h-full bg-green-600 transition-all duration-300"
-                    style={{ width: `${downloadProgress.percent}%` }}
-                  />
-                </div>
-              )}
-
-              {error && (
-                <div className="flex items-start gap-2 text-red-600 dark:text-red-400 text-sm bg-red-50 dark:bg-red-950/30 p-3 rounded-lg">
-                  <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                  <span>{error}</span>
-                </div>
-              )}
-            </div>
+            ) : (
+              <button
+                type="button"
+                onClick={paste}
+                disabled={busy}
+                className="muted flex min-h-10 items-center gap-2 rounded-lg bg-[var(--bg)] px-3 text-sm font-semibold hover:text-[var(--red)]"
+                aria-label="Tempel"
+              >
+                <Clipboard size={16} />
+                <span className="hidden min-[440px]:inline">Tempel</span>
+              </button>
+            )}
+          </div>
+          <button className="primary" disabled={busy}>
+            {fetching ? (
+              <>
+                <LoaderCircle className="animate-spin" size={18} />
+                Memeriksa…
+              </>
+            ) : (
+              <>
+                Cek tautan <ArrowRight size={18} />
+              </>
+            )}
+          </button>
+        </form>
+        {!compact && !error && (
+          <div className="muted mt-6 flex justify-center gap-5 text-xs font-medium sm:gap-8 sm:text-sm">
+            <span className="flex items-center gap-1.5">
+              <Video size={17} />
+              Video MP4
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Music size={16} />
+              Audio MP3
+            </span>
+            <span className="flex items-center gap-1.5">
+              <ListVideo size={18} />
+              Playlist
+            </span>
           </div>
         )}
 
-        {/* History */}
-        <HistoryPanel
-          items={history}
-          onSelect={(historyUrl) => fetchResolutions(historyUrl)}
-          onRemove={(id) => setHistory(removeHistoryItem(id))}
-          onClear={() => setHistory(clearHistory())}
-        />
+        <div className="mt-5 space-y-5">
+          {result?.type === "video" && (
+            <VideoOptions video={result} progress={progress} onDownload={download} />
+          )}
+          {error && (
+            <p role="alert" className="accent rounded-xl bg-[var(--tint)] p-4 text-sm font-medium">
+              {error}
+            </p>
+          )}
+          {success && (
+            <p
+              role="status"
+              className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400"
+            >
+              <CheckCircle2 size={18} />
+              {success}
+            </p>
+          )}
+          {result?.type === "playlist" && (
+            <PlaylistEntries
+              title={result.title}
+              entries={result.entries}
+              onSelect={lookup}
+              onAddToQueue={addToQueue}
+              loading={busy}
+            />
+          )}
+          <QueuePanel
+            items={queue}
+            paused={paused}
+            pauseReason={pauseReason}
+            onRemove={removeItem}
+            onClearFinished={clearFinished}
+            onResume={resume}
+          />
+          <HistoryPanel
+            items={history}
+            disabled={busy}
+            onSelect={lookup}
+            onRemove={(id) => setHistory(removeHistoryItem(id))}
+            onClear={() => setHistory(clearHistory())}
+          />
+        </div>
 
-        {/* Footer */}
-        <p className="text-center text-sm text-zinc-500 dark:text-zinc-500">
-          Made with love by kucing pungut
-        </p>
-      </div>
+        {!compact && (
+          <section className="mx-auto mt-14 max-w-[620px] sm:mt-18">
+            <h2 className="mb-2 text-lg font-bold tracking-tight">Pertanyaan umum</h2>
+            {help.map(([question, answer]) => (
+              <details key={question} className="border-b border-[var(--line)] text-sm">
+                <summary className="flex items-center justify-between gap-3 py-4 font-semibold">
+                  {question}
+                  <ChevronDown size={18} className="muted shrink-0" />
+                </summary>
+                <p className="muted pb-4 leading-relaxed">{answer}</p>
+              </details>
+            ))}
+          </section>
+        )}
+      </main>
+      <footer className="muted px-6 pb-6 text-center text-xs leading-relaxed">
+        Unduh hanya konten milik Anda atau yang diizinkan pemiliknya.
+        <span className="mt-1 block">Dibuat oleh kucing pungut</span>
+      </footer>
     </div>
   );
 }

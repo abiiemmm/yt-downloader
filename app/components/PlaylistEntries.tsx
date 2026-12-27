@@ -5,23 +5,19 @@ import Image from "next/image";
 import { Clock, ListPlus, ListVideo } from "lucide-react";
 import type { AudioBitrate, BatchQuality, PlaylistEntry } from "@/app/lib/types";
 
-function formatDuration(seconds: number) {
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins}:${secs.toString().padStart(2, "0")}`;
-}
+import { formatDuration } from "@/app/lib/duration";
 
 const QUALITY_OPTIONS: { value: BatchQuality; label: string }[] = [
-  { value: "best", label: "Best" },
+  { value: "best", label: "Terbaik" },
   { value: "1080", label: "1080p" },
   { value: "720", label: "720p" },
   { value: "480", label: "480p" },
   { value: "360", label: "360p" },
-  { value: "audio", label: "Audio only (MP3)" },
+  { value: "audio", label: "Audio MP3" },
 ];
 
 const BITRATE_OPTIONS: { value: AudioBitrate; label: string }[] = [
-  { value: "best", label: "Best" },
+  { value: "best", label: "Terbaik" },
   { value: "320", label: "320 kbps" },
   { value: "192", label: "192 kbps" },
   { value: "128", label: "128 kbps" },
@@ -40,7 +36,7 @@ export default function PlaylistEntries({
   onAddToQueue: (
     entries: { url: string; title: string; thumbnail: string }[],
     quality: BatchQuality,
-    audioBitrate: AudioBitrate
+    audioBitrate: AudioBitrate,
   ) => void;
   loading: boolean;
 }) {
@@ -69,39 +65,41 @@ export default function PlaylistEntries({
     onAddToQueue(
       chosen.map((e) => ({ url: e.url, title: e.title, thumbnail: e.thumbnail })),
       quality,
-      audioBitrate
+      audioBitrate,
     );
     setSelected(new Set());
   };
 
   return (
-    <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+    <div className="panel overflow-hidden">
       <div className="p-5 pb-3 space-y-3">
         <div>
-          <h2 className="text-sm font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+          <h2 className="text-base font-bold break-all flex items-center gap-1.5">
             <ListVideo className="w-3.5 h-3.5" />
             {title}
           </h2>
-          <p className="text-xs text-zinc-400 dark:text-zinc-500 mt-1">
-            Pick a video to choose a resolution, or select several and add them to the queue.
+          <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1">
+            Buka satu video atau centang beberapa untuk diunduh berurutan. Maksimal 50 video.
+            Antrean memakai folder unduhan browser.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400 cursor-pointer select-none">
+          <label className="flex items-center gap-1.5 text-sm text-zinc-600 dark:text-zinc-400 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={allSelected}
               onChange={toggleAll}
-              className="rounded border-zinc-300 dark:border-zinc-600"
+              className="size-4 rounded border-zinc-300 dark:border-zinc-600"
             />
-            Select all
+            Pilih semua
           </label>
 
           <select
+            aria-label="Kualitas video antrean"
             value={quality}
             onChange={(e) => setQuality(e.target.value as BatchQuality)}
-            className="text-xs px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300"
+            className="text-sm px-2 py-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300"
           >
             {QUALITY_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -112,9 +110,10 @@ export default function PlaylistEntries({
 
           {quality === "audio" && (
             <select
+              aria-label="Bitrate MP3"
               value={audioBitrate}
               onChange={(e) => setAudioBitrate(e.target.value as AudioBitrate)}
-              className="text-xs px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300"
+              className="text-sm px-2 py-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300"
             >
               {BITRATE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -127,10 +126,10 @@ export default function PlaylistEntries({
           <button
             onClick={handleAddToQueue}
             disabled={selected.size === 0}
-            className="ml-auto flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-white transition-colors"
+            className="ml-auto w-full sm:w-auto justify-center flex items-center gap-1.5 text-sm font-semibold px-3 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-white transition-colors"
           >
             <ListPlus className="w-3.5 h-3.5" />
-            Add {selected.size > 0 ? selected.size : ""} to Queue
+            Tambahkan {selected.size || ""} ke antrean
           </button>
         </div>
       </div>
@@ -139,10 +138,11 @@ export default function PlaylistEntries({
           <li key={entry.id} className="flex items-center gap-2 pr-3">
             <input
               type="checkbox"
+              aria-label={"Pilih " + entry.title}
               checked={selected.has(entry.id)}
               onChange={() => toggle(entry.id)}
               onClick={(e) => e.stopPropagation()}
-              className="ml-3 flex-shrink-0 rounded border-zinc-300 dark:border-zinc-600"
+              className="ml-3 flex-shrink-0 size-4 rounded border-zinc-300 dark:border-zinc-600"
             />
             <button
               disabled={loading}
@@ -157,7 +157,7 @@ export default function PlaylistEntries({
                   {entry.title}
                 </p>
                 {entry.duration > 0 && (
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 flex items-center gap-1 mt-1">
+                  <p className="text-sm text-zinc-500 dark:text-zinc-400 flex items-center gap-1 mt-1">
                     <Clock className="w-3 h-3" />
                     {formatDuration(entry.duration)}
                   </p>

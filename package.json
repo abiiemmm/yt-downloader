@@ -3,17 +3,20 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
+    "start": "next start --hostname 127.0.0.1",
+    "lint": "eslint",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "setup": "node scripts/setup.mjs",
+    "postinstall": "node scripts/setup.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.1",
     "lucide-react": "^1.18.0",
-    "next": "^16.3.0",
-    "react": "19.2.4",
-    "react-dom": "19.2.4",
-    "youtube-dl-exec": "^3.1.7"
+    "next": "^16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -21,8 +24,11 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.2.9",
+    "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=22.14"
   }
 }

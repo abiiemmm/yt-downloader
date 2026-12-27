@@ -34,7 +34,7 @@ export type PlaylistInfo = {
 export type InfoResult = VideoInfo | PlaylistInfo;
 
 export type DownloadProgress = {
-  status: "starting" | "pending" | "downloading" | "merging";
+  status: "starting" | "pending" | "downloading" | "merging" | "saving";
   percent: number;
 };
 
@@ -43,12 +43,7 @@ export type AudioBitrate = "best" | "320" | "192" | "128";
 export type BatchQuality = "best" | "1080" | "720" | "480" | "360" | "audio";
 
 export type QueueItemStatus =
-  | "queued"
-  | "fetching"
-  | "downloading"
-  | "merging"
-  | "done"
-  | "error";
+  "queued" | "fetching" | "downloading" | "merging" | "saving" | "done" | "error";
 
 export type QueueItem = {
   id: string;

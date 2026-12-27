@@ -1,87 +1,101 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Settings2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { Settings2, X } from "lucide-react";
 import { getSettings, saveSettings, DEFAULT_FILENAME_PATTERN } from "@/app/lib/settings";
-import { supportsSaveFilePicker } from "@/app/lib/save-file";
+import { buildFilename, supportsSaveFilePicker } from "@/app/lib/save-file";
 
 export default function SettingsPanel() {
-  const [open, setOpen] = useState(false);
-  const [pattern, setPattern] = useState(DEFAULT_FILENAME_PATTERN);
-  const [askSaveLocation, setAskSaveLocation] = useState(false);
-  const [pickerSupported, setPickerSupported] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [pattern, setPattern] = useState("");
+  const [ask, setAsk] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const [error, setError] = useState(false);
 
-  useEffect(() => {
-    // localStorage/window feature detection isn't available during SSR, so this can only run client-side.
-    /* eslint-disable react-hooks/set-state-in-effect */
+  function open() {
     const settings = getSettings();
     setPattern(settings.filenamePattern);
-    setAskSaveLocation(settings.askSaveLocation);
-    setPickerSupported(supportsSaveFilePicker());
-    /* eslint-enable react-hooks/set-state-in-effect */
-  }, []);
+    setAsk(settings.askSaveLocation);
+    setPicker(supportsSaveFilePicker());
+    setError(false);
+    dialog.current?.showModal();
+  }
 
-  useEffect(() => {
-    if (!open) return;
-    const onClickOutside = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onClickOutside);
-    return () => document.removeEventListener("mousedown", onClickOutside);
-  }, [open]);
-
-  const updatePattern = (value: string) => {
-    setPattern(value);
-    saveSettings({ filenamePattern: value || DEFAULT_FILENAME_PATTERN, askSaveLocation });
-  };
-
-  const updateAskSaveLocation = (value: boolean) => {
-    setAskSaveLocation(value);
-    saveSettings({ filenamePattern: pattern, askSaveLocation: value });
-  };
-
+  const filenamePattern = pattern.trim() || DEFAULT_FILENAME_PATTERN;
   return (
-    <div className="relative" ref={ref}>
-      <button
-        onClick={() => setOpen((v) => !v)}
-        aria-label="Download settings"
-        className="p-2.5 rounded-full text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-      >
-        <Settings2 className="w-5 h-5" />
+    <>
+      <button className="icon" onClick={open} aria-label="Pengaturan" title="Pengaturan">
+        <Settings2 />
       </button>
-
-      {open && (
-        <div className="absolute right-0 mt-2 w-72 bg-white dark:bg-zinc-900 rounded-xl shadow-xl border border-zinc-200 dark:border-zinc-800 p-4 space-y-3 z-10 text-left">
-          <div>
-            <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1">
-              Filename pattern
+      <dialog
+        ref={dialog}
+        aria-labelledby="settings-title"
+        className="panel m-auto w-[min(92vw,26rem)] p-6 text-inherit backdrop:bg-black/40"
+      >
+        <form
+          className="space-y-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (saveSettings({ filenamePattern, askSaveLocation: ask })) dialog.current?.close();
+            else setError(true);
+          }}
+        >
+          <div className="flex items-center justify-between">
+            <h2 id="settings-title" className="text-lg font-bold">
+              Pengaturan unduhan
+            </h2>
+            <button
+              type="button"
+              className="icon"
+              aria-label="Tutup"
+              onClick={() => dialog.current?.close()}
+            >
+              <X />
+            </button>
+          </div>
+          <div className="space-y-2 text-sm">
+            <label htmlFor="pattern" className="font-semibold">
+              Pola nama berkas
             </label>
             <input
-              type="text"
+              id="pattern"
+              className="my-2 w-full rounded-xl border border-zinc-300 px-3 py-3 dark:border-zinc-700"
+              maxLength={120}
               value={pattern}
-              onChange={(e) => updatePattern(e.target.value)}
+              onChange={(e) => setPattern(e.target.value)}
               placeholder={DEFAULT_FILENAME_PATTERN}
-              className="w-full px-2.5 py-1.5 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-red-500"
             />
-            <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-1">
-              Tokens: {"{title}"} {"{resolution}"} {"{ext}"}
+            <p className="muted">Gunakan {"{title}, {resolution}, {ext}"}.</p>
+            <p className="break-all">
+              Contoh{" "}
+              <strong>
+                {buildFilename(filenamePattern, {
+                  title: "Liburan",
+                  resolution: "1920x1080",
+                  ext: "mp4",
+                })}
+              </strong>
             </p>
           </div>
-
-          {pickerSupported && (
-            <label className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400 cursor-pointer select-none">
+          {picker && (
+            <label className="flex items-center gap-3 text-sm">
               <input
                 type="checkbox"
-                checked={askSaveLocation}
-                onChange={(e) => updateAskSaveLocation(e.target.checked)}
-                className="rounded border-zinc-300 dark:border-zinc-600"
+                className="size-5"
+                checked={ask}
+                onChange={(e) => setAsk(e.target.checked)}
               />
-              Ask where to save each file
+              Pilih lokasi untuk unduhan satuan
             </label>
           )}
-        </div>
-      )}
-    </div>
+          {error && (
+            <p role="alert" className="text-sm text-red-500">
+              Aktifkan penyimpanan browser untuk menyimpan pengaturan.
+            </p>
+          )}
+          <button className="primary w-full">Simpan pengaturan</button>
+        </form>
+      </dialog>
+    </>
   );
 }

@@ -1,66 +1,63 @@
-export type SaveFilePickerOptions = {
-  suggestedName: string;
-  types?: { description: string; accept: Record<string, string[]> }[];
-};
-
-// Chromium-only File System Access API — lets the user pick both folder and filename.
-type FileSystemAccessWindow = Window & {
-  showSaveFilePicker?: (options: SaveFilePickerOptions) => Promise<FileSystemFileHandle>;
+type PickerWindow = Window & {
+  showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>;
 };
 
 export function supportsSaveFilePicker(): boolean {
-  return typeof window !== "undefined" && typeof (window as FileSystemAccessWindow).showSaveFilePicker === "function";
+  return (
+    typeof window !== "undefined" &&
+    typeof (window as PickerWindow).showSaveFilePicker === "function"
+  );
 }
 
 export function sanitizeFilename(name: string): string {
-  return name.replace(/[/\\?%*:|"<>]/g, "-").replace(/\s+/g, " ").trim().slice(0, 200) || "download";
+  const clean = name
+    .replace(/[/\\?%*:|"<>\p{Cc}\p{Cf}]/gu, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^\.+|[. ]+$/g, "");
+  const base = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(clean) ? "_" + clean : clean;
+  let bytes = 0;
+  let result = "";
+  const encoder = new TextEncoder();
+  for (const char of base) {
+    bytes += encoder.encode(char).length;
+    if (bytes > 220) break;
+    result += char;
+  }
+  return result || "download";
 }
 
 export function buildFilename(
   pattern: string,
-  tokens: { title: string; resolution: string; ext: string }
+  tokens: { title: string; resolution: string; ext: string },
 ): string {
-  const base = pattern
-    .replaceAll("{title}", tokens.title)
-    .replaceAll("{resolution}", tokens.resolution)
-    .replaceAll("{quality}", tokens.resolution)
-    .replaceAll("{ext}", tokens.ext);
-  const sanitized = sanitizeFilename(base || tokens.title);
-  return sanitized.toLowerCase().endsWith(`.${tokens.ext.toLowerCase()}`)
-    ? sanitized
-    : `${sanitized}.${tokens.ext}`;
+  const values: Record<string, string> = { ...tokens, quality: tokens.resolution };
+  const base = pattern.replace(/\{(title|quality|resolution|ext)\}/g, (_, key) => values[key]);
+  const name = sanitizeFilename(base || tokens.title);
+  return name.toLowerCase().endsWith("." + tokens.ext) ? name : name + "." + tokens.ext;
 }
 
-/**
- * Saves a blob to disk. When `useFilePicker` is true and the browser supports
- * it, opens the native Save As dialog so the user can pick the folder too.
- * Falls back to a plain anchor download (browser's default download folder)
- * otherwise, and on picker cancellation does nothing (no error thrown).
- */
-export async function saveBlob(blob: Blob, filename: string, useFilePicker: boolean): Promise<void> {
-  if (useFilePicker && supportsSaveFilePicker()) {
-    try {
-      const ext = filename.split(".").pop() || "bin";
-      const handle = await (window as FileSystemAccessWindow).showSaveFilePicker!({
-        suggestedName: filename,
-        types: [{ description: "Download", accept: { [blob.type || "application/octet-stream"]: [`.${ext}`] } }],
-      });
-      const writable = await handle.createWritable();
-      await writable.write(blob);
-      await writable.close();
-      return;
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return;
-      // Picker failed for a non-cancellation reason — fall back to a normal download.
-    }
-  }
+// Must run directly from the user's click while transient activation is present.
+export async function chooseFile(filename: string) {
+  return (window as PickerWindow).showSaveFilePicker?.({ suggestedName: filename });
+}
 
-  const url = window.URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  window.URL.revokeObjectURL(url);
+export async function saveFile(
+  response: Response,
+  filename: string,
+  handle?: FileSystemFileHandle,
+) {
+  if (!response.body) throw new Error("Berkas kosong. Coba lagi.");
+  if (handle) {
+    await response.body.pipeTo(await handle.createWritable());
+    return;
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
