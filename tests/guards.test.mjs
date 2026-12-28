@@ -109,11 +109,13 @@ test("internal command output stays private", () => {
 });
 
 test("isolated jobs limit concurrency, report completion and clean up directories", async () => {
-  const a = createJob("a"),
-    b = createJob("b");
+  const start = (id) =>
+    createJob(id, { maxBytes: 10_000_000_000, timeoutMs: 7_200_000 }, "attachment");
+  const a = start("a"),
+    b = start("b");
   try {
     assert.notEqual(a.dir, b.dir);
-    assert.equal(createJob("c"), null);
+    assert.equal(start("c"), null);
     const events = [];
     a.listeners.add((event) => events.push(event.status));
     updateJob("a", { status: "downloading", percent: 20 });

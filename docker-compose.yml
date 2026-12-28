@@ -9,6 +9,8 @@ services:
     environment:
       - NODE_ENV=production
       - NEXT_TELEMETRY_DISABLED=1
+      - MAX_DOWNLOAD_GB=${MAX_DOWNLOAD_GB-10}
+      - DOWNLOAD_TIMEOUT_MINUTES=${DOWNLOAD_TIMEOUT_MINUTES-120}
       # Only set this to "true" if a trusted reverse proxy (nginx, Caddy,
       # Cloudflare Tunnel, ...) sits in front and overwrites X-Forwarded-For
       # itself. Without one, that header is client-controlled and trusting

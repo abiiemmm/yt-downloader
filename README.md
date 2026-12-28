@@ -37,11 +37,11 @@ Buka **[http://127.0.0.1:3000](http://127.0.0.1:3000)** setelah layanan siap. Ji
 
 1. Salin tautan video, Shorts, YouTube Music, atau `youtu.be`. Klik **Tempel** atau tempel langsung ke kolom tautan.
 2. Klik **Cek tautan** atau tekan **Enter**. Periksa judul dan durasi video.
-3. Pilih **Video MP4** dan resolusi yang tersedia, atau **Audio MP3** dengan kualitas terbaik, 320, 192, atau 128 kbps. Ukuran yang ditampilkan adalah perkiraan.
+3. Pilih **Video MP4** dan resolusi yang tersedia, atau **Audio MP3** dengan kualitas terbaik, 320, 192, atau 128 kbps. Jika perkiraan ukuran melebihi batas, aplikasi menampilkan peringatan dan menonaktifkan tombol unduh. Pilih resolusi atau bitrate yang lebih rendah. Jika ukuran belum tersedia, server tetap memeriksanya selama pemrosesan.
 4. Klik **Unduh MP4** atau **Unduh MP3**. Biarkan tab terbuka hingga selesai, lalu cek daftar unduhan di browser.
 
 <p align="center">
-  <img src="docs/screenshots/video-4k.png" width="46%" alt="Pilihan Video MP4 di ponsel dalam tema gelap, dengan resolusi 2160p (4K), perkiraan 698,4 MB, dan 60 fps">
+  <img src="docs/screenshots/video-4k.png" width="46%" alt="Pilihan Video MP4 di ponsel dalam tema gelap, dengan resolusi 2160p (4K), perkiraan 732,3 MB, dan 60 fps">
   <img src="docs/screenshots/audio-mp3.png" width="46%" alt="Pilihan Audio MP3 di ponsel dalam tema terang dengan kualitas 192 kbps">
 </p>
 
@@ -68,13 +68,15 @@ Gunakan tautan `youtube.com/playlist?list=...` untuk melihat hingga 50 entri per
 
 Centang video, lalu pilih **Terbaik**, target resolusi dari 360p hingga **2160p (4K)**, atau **Audio MP3**. Jika target tidak tersedia, aplikasi memilih resolusi terdekat di bawah target. Jika semua pilihan lebih tinggi, aplikasi memilih resolusi terendah yang tersedia.
 
-Tambahkan pilihan ke antrean dan izinkan beberapa unduhan di browser jika diminta. Aplikasi mengunduh video satu per satu. Jika kuota sementara habis, antrean berlanjut otomatis setelah masa tunggu berakhir.
+Tambahkan pilihan ke antrean dan izinkan beberapa unduhan di browser jika diminta. Aplikasi memeriksa ukuran setiap video saat gilirannya tiba. Jika perkiraannya melebihi batas, antrean menampilkan alasannya dan melanjutkan ke video berikutnya. Jika kuota sementara habis, antrean berlanjut otomatis setelah masa tunggu berakhir.
 
 ### Mengatur nama dan lokasi berkas
 
 Buka **Pengaturan** untuk mengubah pola nama berkas. Misalnya, pola `{title} - {resolution}.{ext}` menghasilkan `Liburan - 1920x1080.mp4`. Ekstensi ditambahkan otomatis jika pola belum menyertakannya.
 
-Pada browser yang mendukung pemilih lokasi, aktifkan **Pilih lokasi untuk unduhan satuan** untuk menulis langsung ke berkas. Antrean selalu memakai mekanisme unduhan browser. Unduhan lewat browser dapat memerlukan memori tambahan untuk berkas besar.
+Unduhan satuan dan antrean memakai pengelola unduhan browser. Aplikasi mengirim berkas secara bertahap tanpa menampung seluruh isinya di memori tab. Saat muncul pesan **Berkas dikirim ke browser**, periksa hasil akhirnya di daftar unduhan browser.
+
+Untuk memilih folder sendiri, aktifkan **Pilih lokasi untuk unduhan satuan** di browser yang mendukungnya. Setelah Anda memilih tujuan, aplikasi menulis data langsung ke berkas tersebut selama transfer.
 
 ## Instalasi lokal
 
@@ -108,30 +110,41 @@ Buka [http://127.0.0.1:3000](http://127.0.0.1:3000). Untuk menjalankan versi pro
 
 Versi paket mengikuti [package-lock.json](package-lock.json). Saat `npm ci`, [skrip instalasi](scripts/setup.mjs) memeriksa SHA-256 yt-dlp sebelum menyimpannya di `.tools`. Jalankan `npm run setup` untuk memeriksa ulang atau memasang kembali versi tersebut. yt-dlp memakai Node.js untuk menjalankan [komponen JavaScript](https://github.com/yt-dlp/yt-dlp/wiki/EJS) yang disertakan dalam rilis resmi.
 
-Konfigurasi bawaan cukup untuk penggunaan lokal. Untuk mengubahnya, gunakan [.env.example](.env.example) sebagai acuan.
+## Mengatur batas unduhan
+
+Tanpa konfigurasi tambahan, aplikasi menerima berkas hingga **10 GB** dengan waktu pemrosesan hingga **2 jam**. Untuk mengubahnya, tambahkan dua baris berikut ke `.env` di folder proyek dan sesuaikan nilainya. Contoh lengkap ada di [.env.example](.env.example).
+
+```dotenv
+MAX_DOWNLOAD_GB=10
+DOWNLOAD_TIMEOUT_MINUTES=120
+```
+
+Setelah perubahan, jalankan kembali `docker compose up -d --build --wait` atau mulai ulang server Node.js. Buka ulang halaman dan cek tautan untuk melihat batas terbaru. Jika salah satu nilai kosong, di luar rentang, atau bukan bilangan bulat yang valid, server menolak permintaan baru dengan HTTP 503.
 
 | Variabel | Kapan digunakan |
 | --- | --- |
+| `MAX_DOWNLOAD_GB` | Batas tiap berkas, 1 sampai 100 GB. Satu GB sama dengan 1.000.000.000 byte. |
+| `DOWNLOAD_TIMEOUT_MINUTES` | Durasi 1 sampai 360 menit. Pemrosesan di server dan transfer ke browser masing-masing memiliki waktu sebesar nilai ini. |
 | `YOUTUBE_DL_PATH` | Isi dengan lokasi absolut yt-dlp tepercaya di `.env.local` jika ingin memakai instalasi sendiri. |
 | `YOUTUBE_DL_SKIP_DOWNLOAD` | Atur ke `1` di terminal **sebelum** `npm ci` untuk melewati pengunduhan otomatis. Pastikan yt-dlp tersedia saat aplikasi dijalankan. |
 | `TRUST_PROXY_HEADERS` | Aktifkan dengan `true` hanya jika proxy tepercaya menimpa `X-Forwarded-For` dan `X-Real-IP`. Jika tidak, semua pengguna berbagi kuota. |
 
-Untuk Docker, atur variabel yang diperlukan di bagian `environment` pada [docker-compose.yml](docker-compose.yml). Jika memakai yt-dlp sendiri, lokasi berkas harus tersedia di dalam container.
+Docker Compose membaca kedua batas dari `.env`. Untuk opsi lain, atur variabel yang diperlukan di bagian `environment` pada [docker-compose.yml](docker-compose.yml). Jika memakai yt-dlp sendiri, lokasi berkas harus tersedia di dalam container.
 
 ## Batas dan privasi
 
 | Batas bawaan | Nilai |
 | --- | --- |
-| Ukuran berkas akhir | 1 GiB per berkas |
+| Ukuran berkas akhir | 10 GB per berkas |
 | Pemeriksaan tautan | 20 per menit, maksimal 3 bersamaan |
 | Permintaan unduhan | 5 per 5 menit, maksimal 2 aktif bersamaan |
-| Waktu pemrosesan | 1 menit untuk metadata, 12 menit untuk unduhan |
+| Waktu pemrosesan | 1 menit untuk metadata, 2 jam untuk pemrosesan media, 2 jam untuk transfer |
 | Berkas siap yang belum diambil | 15 menit sejak selesai |
 | Riwayat di browser | 20 unduhan terakhir |
 
 Server menghubungi YouTube dan browser memuat gambar pratinjau dari `i.ytimg.com`. Tema, pengaturan, dan riwayat tersimpan di browser. Gunakan **Hapus semua** di panel riwayat untuk menghapus daftarnya. Berkas yang sudah tersimpan di perangkat tetap ada.
 
-Server memisahkan setiap unduhan di folder sementara `yt-download-*` dan membersihkannya setelah transfer, kegagalan, atau kedaluwarsa. Sediakan ruang tambahan saat video dan audio digabungkan. Jika server berhenti mendadak, berkas sementara bisa tertinggal.
+Server memisahkan setiap unduhan di folder sementara `yt-download-*` dan membersihkannya setelah transfer, kegagalan, atau kedaluwarsa. Streaming menghemat memori tab, tetapi yt-dlp dan FFmpeg tetap memerlukan ruang di server. Saat penggabungan, berkas sumber dan hasil akhir bisa memakai sekitar dua kali ukuran video. Jika server dan browser berada di komputer yang sama, sisakan juga ruang untuk salinan unduhan. Server memeriksa ruang kosong sebelum memulai dan setiap detik selama pemrosesan. Proses dihentikan jika sisa ruang terdeteksi kurang dari 1 GB atau total berkas sementara satu pekerjaan melebihi dua kali batas per berkas. Jika server berhenti mendadak, berkas sementara bisa tertinggal.
 
 Jalankan aplikasi dengan satu proses server. Status unduhan dan kuota tersimpan di memori dan hilang saat server dimulai ulang. Jika perlu akses jarak jauh, gunakan VPN atau proxy dengan autentikasi yang mempertahankan header `Host` dan mendukung Server-Sent Events (SSE). Container berjalan sebagai pengguna non-root.
 
@@ -162,7 +175,7 @@ npm audit --audit-level=high
 npm run build
 ```
 
-[Tes regresi](tests/guards.test.mjs) mencakup validasi tautan dan permintaan API, pembatasan permintaan, penamaan berkas, serta pembersihan folder sementara. [Tes resolusi](tests/resolution.test.mjs) memeriksa label kualitas, video vertikal, dan tampilan riwayat audio.
+[Tes regresi](tests/guards.test.mjs) mencakup validasi tautan dan permintaan API, pembatasan permintaan, penamaan berkas, serta pembersihan folder sementara. [Tes resolusi](tests/resolution.test.mjs) memeriksa label kualitas, video vertikal, dan tampilan riwayat audio. [Tes unduhan besar](tests/large-downloads.test.mjs) memeriksa konfigurasi, perkiraan ukuran, batas berkas sementara, nama berkas, transfer bertahap, dan pembersihan setelah transfer.
 
 ## API
 
@@ -171,9 +184,11 @@ Kirim permintaan POST dengan `Content-Type: application/json` dan badan maksimal
 | Urutan | Endpoint | Masukan atau hasil |
 | --- | --- | --- |
 | 1 | `POST /api/info` | Kirim `{ "url": "..." }` untuk melihat format video atau entri playlist. |
-| 2 | `POST /api/download` | Kirim URL **satu video** beserta `formatId`, `hasAudio`, `audioOnly`, dan `audioBitrate`. Respons HTTP 202 berisi `jobId`. |
+| 2 | `POST /api/download` | Kirim URL **satu video** beserta `formatId`, `hasAudio`, `audioOnly`, dan `audioBitrate`. `filename` opsional hanya digunakan sebagai saran nama berkas. Respons HTTP 202 berisi `jobId` dan `timeoutMs`. |
 | 3 | `GET /api/download/progress/{jobId}` | Ikuti kejadian SSE `progress`, `done`, atau `failed`. |
 | 4 | `GET /api/download/file/{jobId}` | Setelah `done`, ambil berkas satu kali sebelum kedaluwarsa. |
+
+Respons `/api/info` untuk video menyertakan `limits.maxBytes` dan `limits.timeoutMs`. Server menentukan batas dari konfigurasi sendiri dan memeriksa ukuran hasil akhir. Untuk memantau transfer melalui SSE, tambahkan `?transfer=1` pada URL progres. Ambil berkas saat menerima `ready`. Server mengirim `sending` saat transfer dimulai dan `done` atau `failed` saat berakhir.
 
 Untuk MP3, gunakan `"audioOnly": true` dan salah satu nilai `audioBitrate` berupa string `"best"`, `"320"`, `"192"`, atau `"128"`. Jika menerima HTTP 429, tunggu sesuai header `Retry-After` sebelum mencoba lagi.
 

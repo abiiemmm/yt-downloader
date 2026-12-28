@@ -1,3 +1,4 @@
+import { getDownloadLimits } from "@/app/lib/server-limits";
 import { getClientIp, rateLimit } from "@/app/lib/rate-limit";
 import { failure, readInput } from "@/app/lib/request";
 import { resolutionPixels } from "@/app/lib/resolution";
@@ -72,6 +73,8 @@ export async function POST(request: Request) {
   if (data instanceof Response) return data;
   const source = parseYouTubeUrl(data.url);
   if (!source) return failure("Masukkan tautan video atau playlist YouTube yang valid.", 400);
+  const limits = getDownloadLimits();
+  if (!limits) return failure("Konfigurasi batas unduhan di server tidak valid.", 503);
   const wait = rateLimit("info:" + getClientIp(request), 20, 60_000);
   if (wait)
     return failure("Terlalu banyak permintaan. Coba lagi dalam " + wait + " detik.", 429, wait);
@@ -104,6 +107,7 @@ export async function POST(request: Request) {
     if (!formats.length) return failure("Tidak ada format yang tersedia untuk video ini.", 422);
     return Response.json({
       type: "video",
+      limits,
       title: info.title || "Video",
       thumbnail: thumbnail(source.id),
       duration: info.duration || 0,

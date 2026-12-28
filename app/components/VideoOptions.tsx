@@ -1,3 +1,4 @@
+import { estimateBytes, sizeLabel, sizeWarning, timeLabel } from "@/app/lib/download-limits";
 import { formatDuration } from "@/app/lib/duration";
 import { resolutionLabel } from "@/app/lib/resolution";
 import Image from "next/image";
@@ -7,7 +8,7 @@ import type { AudioBitrate, DownloadProgress, VideoInfo, VideoFormat } from "@/a
 
 function sizeText(bytes: number | null) {
   if (!bytes) return "";
-  return " · ≈ " + (bytes / 1024 ** 2).toFixed(1) + " MB";
+  return " · ≈ " + sizeLabel(bytes);
 }
 
 export default function VideoOptions({
@@ -27,6 +28,9 @@ export default function VideoOptions({
   const format =
     audioOnly && audio ? audio : (videos.find((f) => f.formatId === selectedId) ?? videos[0]);
   const percent = progress?.percent ?? 0;
+  const { maxBytes, timeoutMs } = video.limits;
+  const estimate = estimateBytes(format, video.duration, bitrate);
+  const warning = sizeWarning(format, video.duration, bitrate, maxBytes);
   return (
     <section className="panel space-y-5 p-5 sm:p-6">
       <div className="flex items-center gap-4">
@@ -81,7 +85,9 @@ export default function VideoOptions({
               className="block w-full min-w-0 appearance-none rounded-xl border border-[var(--line)] bg-[var(--paper)] py-3 pr-9 pl-3 font-semibold max-[360px]:text-[13px]"
               value={audioOnly ? bitrate : format.formatId}
               onChange={(e) =>
-                audioOnly ? setBitrate(e.target.value as AudioBitrate) : setSelectedId(e.target.value)
+                audioOnly
+                  ? setBitrate(e.target.value as AudioBitrate)
+                  : setSelectedId(e.target.value)
               }
             >
               {audioOnly ? (
@@ -97,7 +103,7 @@ export default function VideoOptions({
                 videos.map((f) => (
                   <option key={f.formatId} value={f.formatId}>
                     {resolutionLabel(f.resolution)}
-                    {sizeText(f.hasAudio ? f.filesize : (f.totalFilesize ?? null))}
+                    {sizeText(estimateBytes(f, video.duration, bitrate))}
                   </option>
                 ))
               )}
@@ -115,10 +121,30 @@ export default function VideoOptions({
             </p>
           )}
         </div>
-        <p className="muted text-xs">
-          Maksimal 1 GiB per berkas. Biarkan tab ini terbuka sampai selesai.
-        </p>
+        <div className="space-y-2 text-xs leading-relaxed">
+          {warning ? (
+            <p
+              role="alert"
+              className="accent rounded-xl bg-[var(--tint)] p-3 text-sm font-semibold"
+            >
+              {warning}
+            </p>
+          ) : (
+            <p className="muted" aria-live="polite">
+              {estimate === null
+                ? "Ukuran belum diketahui. Server akan memeriksa batas saat memproses berkas. "
+                : audioOnly
+                  ? "Perkiraan ukuran MP3 " + sizeLabel(estimate) + ". "
+                  : ""}
+              Maksimal {sizeLabel(maxBytes)} per berkas. Waktu proses hingga {timeLabel(timeoutMs)}.
+            </p>
+          )}
+          <p className="muted">
+            Biarkan tab terbuka sampai selesai. Pastikan ruang penyimpanan cukup.
+          </p>
+        </div>
         <button
+          disabled={!!warning}
           aria-live="polite"
           className="primary w-full"
           onClick={() => onDownload(format, bitrate)}
