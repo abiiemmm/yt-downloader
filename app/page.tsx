@@ -30,7 +30,8 @@ import {
   removeHistoryItem,
   type HistoryItem,
 } from "@/app/lib/history";
-import { buildFilename, chooseFile, saveFile } from "@/app/lib/save-file";
+import { buildFilename, chooseFile } from "@/app/lib/save-file";
+import { sizeWarning } from "@/app/lib/download-limits";
 import { getSettings } from "@/app/lib/settings";
 import type { AudioBitrate, DownloadProgress, InfoResult, VideoFormat } from "@/app/lib/types";
 import { parseYouTubeUrl } from "@/app/lib/validate-url";
@@ -114,6 +115,11 @@ export default function Home() {
     if (busy || result?.type !== "video") return;
     setError("");
     setSuccess("");
+    const warning = sizeWarning(format, result.duration, audioBitrate, result.limits.maxBytes);
+    if (warning) {
+      setError(warning);
+      return;
+    }
     setProgress({ status: "starting", percent: 0 });
     try {
       const settings = getSettings();
@@ -121,17 +127,18 @@ export default function Home() {
       const { formatId, resolution, hasAudio, ext } = format;
       const filename = buildFilename(settings.filenamePattern, { title, resolution, ext });
       const handle = settings.askSaveLocation ? await chooseFile(filename) : undefined;
-      const response = await downloadFile(
+      await downloadFile(
         {
           url,
+          filename,
           formatId,
           hasAudio,
           audioOnly: !!format.isAudioOnly,
           audioBitrate,
         },
         setProgress,
+        handle,
       );
-      await saveFile(response, filename, handle);
       setHistory(addHistoryItem({ title, thumbnail, url, resolution }));
       setSuccess(
         handle

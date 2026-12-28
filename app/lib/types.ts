@@ -9,7 +9,10 @@ export type VideoFormat = {
   isAudioOnly?: boolean;
 };
 
+export type DownloadLimits = { maxBytes: number; timeoutMs: number };
+
 export type VideoInfo = {
+  limits: DownloadLimits;
   type: "video";
   title: string;
   thumbnail: string;

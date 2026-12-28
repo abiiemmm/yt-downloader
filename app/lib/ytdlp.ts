@@ -27,12 +27,16 @@ export function downloadError(error: unknown) {
     if ("code" in error && error.code === "ENOENT")
       return "yt-dlp belum tersedia. Jalankan npm run setup di server.";
     if ("killed" in error && error.killed) return "Waktu pemrosesan habis. Coba lagi.";
+    if (error.message === "Download timeout")
+      return "Batas waktu unduhan habis. Pilih kualitas yang lebih rendah.";
+    if (/ENOSPC|no space left on device|not enough space/i.test(error.message))
+      return "Ruang penyimpanan sementara server tidak cukup. Kosongkan ruang lalu coba lagi.";
+    if (/larger than max-filesize/i.test(error.message))
+      return "Berkas terlalu besar. Pilih kualitas yang lebih rendah.";
     if (/ffmpeg|ffprobe/i.test(error.message))
       return "Proses media gagal. Pastikan FFmpeg dan FFprobe tersedia di server.";
     if (/private video|sign in|not available|unavailable/i.test(error.message))
       return "Video tidak tersedia atau memerlukan login. Coba video publik lain.";
-    if (/larger than max-filesize/i.test(error.message))
-      return "Berkas terlalu besar. Pilih kualitas yang lebih rendah.";
     if (/requested format/i.test(error.message))
       return "Format ini tidak tersedia. Coba kualitas lain.";
   }

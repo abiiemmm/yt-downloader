@@ -1,3 +1,4 @@
+import { startBrowserDownload, streamToFile } from "@/app/lib/save-file";
 import type { AudioBitrate, DownloadProgress, InfoResult } from "@/app/lib/types";
 
 export class RateLimitError extends Error {
@@ -10,6 +11,7 @@ export class RateLimitError extends Error {
 
 export type StartDownloadParams = {
   url: string;
+  filename: string;
   formatId: string;
   hasAudio: boolean;
   audioOnly: boolean;
@@ -17,6 +19,8 @@ export type StartDownloadParams = {
 };
 
 export function errorText(error: unknown) {
+  if (error instanceof DOMException && error.name === "TimeoutError")
+    return "Waktu tunggu habis. Periksa koneksi dan coba lagi.";
   if (error instanceof TypeError || error instanceof SyntaxError)
     return "Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.";
   return error instanceof Error ? error.message : "Terjadi kesalahan. Coba lagi.";
@@ -43,46 +47,67 @@ export function fetchInfo(url: string): Promise<InfoResult> {
 export async function downloadFile(
   params: StartDownloadParams,
   onProgress: (progress: DownloadProgress) => void,
-): Promise<Response> {
-  const { jobId } = await post("/api/download", params);
+  handle?: FileSystemFileHandle,
+): Promise<void> {
+  const { jobId, timeoutMs } = await post("/api/download", params);
+  if (
+    typeof jobId !== "string" ||
+    !/^[a-f0-9-]{36}$/.test(jobId) ||
+    !Number.isSafeInteger(timeoutMs) ||
+    timeoutMs <= 0
+  ) {
+    throw new Error("Respons unduhan tidak valid.");
+  }
+  const fileURL = "/api/download/file/" + jobId;
+
   await new Promise<void>((resolve, reject) => {
-    const source = new EventSource(`/api/download/progress/${jobId}`);
-    const timeout = setTimeout(() => {
-      source.close();
-      reject(new Error("Waktu pemrosesan habis. Coba lagi dengan kualitas lebih rendah."));
-    }, 13 * 60_000);
+    // Native downloads bypass JS buffering. Keep the queue waiting until
+    // the server confirms the browser has consumed the file stream.
+    const source = new EventSource(
+      "/api/download/progress/" + jobId + (handle ? "" : "?transfer=1"),
+    );
+    let requested = false;
+    let timer: ReturnType<typeof setTimeout>;
     const close = () => {
-      clearTimeout(timeout);
+      clearTimeout(timer);
       source.close();
     };
+    const fail = (message: string) => {
+      close();
+      reject(new Error(message));
+    };
+    const deadline = (ms: number, message: string) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => fail(message), ms);
+    };
+    deadline(timeoutMs + 60_000, "Waktu pemrosesan habis. Coba kualitas lebih rendah.");
 
     source.addEventListener("progress", (e) => {
       onProgress(JSON.parse((e as MessageEvent).data));
     });
-
+    source.addEventListener("ready", () => {
+      if (requested || handle) return;
+      requested = true;
+      onProgress({ status: "saving", percent: 100 });
+      deadline(120_000, "Browser belum memulai unduhan. Periksa izin unduhan otomatis.");
+      startBrowserDownload(fileURL, params.filename);
+    });
+    source.addEventListener("sending", () => {
+      deadline(timeoutMs + 60_000, "Waktu transfer habis. Silakan unduh ulang.");
+    });
     source.addEventListener("done", () => {
       close();
       resolve();
     });
-
     source.addEventListener("failed", (e) => {
-      close();
       const payload = JSON.parse((e as MessageEvent).data);
-      reject(new Error(payload.message || "Unduhan gagal. Coba lagi."));
+      fail(payload.message || "Unduhan gagal. Coba lagi.");
     });
-
-    source.onerror = () => {
-      close();
-      reject(new Error("Koneksi ke server terputus. Coba lagi."));
-    };
+    source.onerror = () => fail("Koneksi ke server terputus. Coba lagi.");
   });
 
-  onProgress({ status: "saving", percent: 100 });
-  const fileRes = await fetch(`/api/download/file/${jobId}`);
-  if (!fileRes.ok) {
-    const data = await fileRes.json().catch(() => ({}));
-    throw new Error(data.error || "Unduhan gagal. Coba lagi.");
+  if (handle) {
+    onProgress({ status: "saving", percent: 100 });
+    await streamToFile(fileURL, handle, timeoutMs);
   }
-
-  return fileRes;
 }

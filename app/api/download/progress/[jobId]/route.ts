@@ -6,20 +6,29 @@ export async function GET(request: Request, { params }: { params: Promise<{ jobI
   if (!job) return new Response("Unduhan tidak ditemukan", { status: 404 });
   if (job.listeners.size >= 4) return new Response(null, { status: 429 });
 
+  const followTransfer = new URL(request.url).searchParams.get("transfer") === "1";
   const encoder = new TextEncoder();
   let unsubscribe: () => void;
   const stream = new ReadableStream({
     start(controller) {
       const emit = ({ status, percent, error }: JobEvent) => {
-        const done = status === "done" || status === "error";
-        const event = status === "error" ? "failed" : done ? "done" : "progress";
-        const data = done ? { message: error } : { status, percent };
-        if (done || (controller.desiredSize ?? 0) > 0) {
+        const event =
+          status === "error"
+            ? "failed"
+            : status === "sent" || (status === "done" && !followTransfer)
+              ? "done"
+              : status === "done"
+                ? "ready"
+                : status === "sending"
+                  ? "sending"
+                  : "progress";
+        const data = event === "failed" ? { message: error } : { status, percent };
+        if (event !== "progress" || (controller.desiredSize ?? 0) > 0) {
           controller.enqueue(
             encoder.encode("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n"),
           );
         }
-        if (done) {
+        if (event === "done" || event === "failed") {
           unsubscribe();
           controller.close();
         }

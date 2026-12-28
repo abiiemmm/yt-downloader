@@ -1,23 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AudioBitrate, BatchQuality, QueueItem } from "@/app/lib/types";
+import type { AudioBitrate, BatchQuality, QueueItem, VideoFormat } from "@/app/lib/types";
 import { downloadFile, RateLimitError, fetchInfo, errorText } from "@/app/lib/download-client";
-import { saveFile, buildFilename } from "@/app/lib/save-file";
+import { sizeWarning } from "@/app/lib/download-limits";
+import { buildFilename } from "@/app/lib/save-file";
 import { getSettings } from "@/app/lib/settings";
 import { addHistoryItem } from "@/app/lib/history";
 import { resolutionPixels } from "@/app/lib/resolution";
 
 type NewQueueEntry = { url: string; title: string; thumbnail: string };
 
-type FormatLike = {
-  formatId: string;
-  resolution: string;
-  hasAudio: boolean;
-  isAudioOnly?: boolean;
-};
-
-function pickFormat(formats: FormatLike[], quality: BatchQuality): FormatLike | undefined {
+function pickFormat(formats: VideoFormat[], quality: BatchQuality): VideoFormat | undefined {
   if (quality === "audio") return formats.find((f) => f.isAudioOnly);
 
   const videoFormats = formats.filter((f) => !f.isAudioOnly);
@@ -98,9 +92,17 @@ export function useDownloadQueue(onHistoryChange: () => void) {
         const chosen = pickFormat(info.formats, next.quality);
         if (!chosen) throw new Error("Kualitas yang dipilih tidak tersedia.");
 
-        const response = await downloadFile(
+        const warning = sizeWarning(chosen, info.duration, next.audioBitrate, info.limits.maxBytes);
+        if (warning) throw new Error(warning);
+        const filename = buildFilename(getSettings().filenamePattern, {
+          title: info.title,
+          resolution: chosen.resolution,
+          ext: chosen.ext,
+        });
+        await downloadFile(
           {
             url: next.url,
+            filename,
             formatId: chosen.formatId,
             hasAudio: chosen.hasAudio,
             audioOnly: !!chosen.isAudioOnly,
@@ -115,15 +117,6 @@ export function useDownloadQueue(onHistoryChange: () => void) {
               percent: progress.percent,
             }),
         );
-
-        const settings = getSettings();
-        const ext = chosen.isAudioOnly ? "mp3" : "mp4";
-        const filename = buildFilename(settings.filenamePattern, {
-          title: info.title,
-          resolution: chosen.resolution,
-          ext,
-        });
-        await saveFile(response, filename);
 
         addHistoryItem({
           title: info.title,
